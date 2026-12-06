@@ -5,7 +5,7 @@
 #include <type_traits>
 #include <utility>
 
-// Подключаем ваши готовые заголовки из 1-й лабораторной работы
+// Подключаем готовые заголовки из 1-й лабораторной работы
 #include "Price.h"
 #include "Quantity.h"
 #include "Weight.h"
