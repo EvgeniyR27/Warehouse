@@ -123,6 +123,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Command.cpp" />
     <ClCompile Include="Delivery.cpp" />
     <ClCompile Include="Discount.cpp" />
     <ClCompile Include="main.cpp" />
@@ -133,12 +134,14 @@
     <ClCompile Include="Product.cpp" />
     <ClCompile Include="ProductFactory.cpp" />
     <ClCompile Include="Quantity.cpp" />
+    <ClCompile Include="ShopFacade.cpp" />
     <ClCompile Include="ShopMediator.cpp" />
     <ClCompile Include="Warehouse.cpp" />
     <ClCompile Include="WarehouseStorage.cpp" />
     <ClCompile Include="Weight.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Command.h" />
     <ClInclude Include="Delivery.h" />
     <ClInclude Include="Discount.h" />
     <ClInclude Include="Lab1Adapter.h" />
@@ -150,6 +153,7 @@
     <ClInclude Include="Product.h" />
     <ClInclude Include="ProductFactory.h" />
     <ClInclude Include="Quantity.h" />
+    <ClInclude Include="ShopFacade.h" />
     <ClInclude Include="ShopMediator.h" />
     <ClInclude Include="Warehouse.h" />
     <ClInclude Include="WarehouseStorage.h" />
