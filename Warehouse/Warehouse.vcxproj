@@ -133,6 +133,7 @@
     <ClCompile Include="Product.cpp" />
     <ClCompile Include="ProductFactory.cpp" />
     <ClCompile Include="Quantity.cpp" />
+    <ClCompile Include="ShopMediator.cpp" />
     <ClCompile Include="Warehouse.cpp" />
     <ClCompile Include="WarehouseStorage.cpp" />
     <ClCompile Include="Weight.cpp" />
@@ -149,6 +150,7 @@
     <ClInclude Include="Product.h" />
     <ClInclude Include="ProductFactory.h" />
     <ClInclude Include="Quantity.h" />
+    <ClInclude Include="ShopMediator.h" />
     <ClInclude Include="Warehouse.h" />
     <ClInclude Include="WarehouseStorage.h" />
     <ClInclude Include="Weight.h" />
