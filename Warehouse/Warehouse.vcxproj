@@ -134,6 +134,7 @@
     <ClCompile Include="ProductFactory.cpp" />
     <ClCompile Include="Quantity.cpp" />
     <ClCompile Include="Warehouse.cpp" />
+    <ClCompile Include="WarehouseStorage.cpp" />
     <ClCompile Include="Weight.cpp" />
   </ItemGroup>
   <ItemGroup>
