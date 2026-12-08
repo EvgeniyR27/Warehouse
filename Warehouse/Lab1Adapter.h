@@ -5,7 +5,7 @@
 #include <type_traits>
 #include <utility>
 
-// Подключаем готовые заголовки из 1-й лабораторной работы
+// Подключаем ваши готовые заголовки из 1-й лабораторной работы
 #include "Price.h"
 #include "Quantity.h"
 #include "Weight.h"
@@ -13,10 +13,8 @@
 
 namespace Lab1Adapter {
 
-    // Определяем базовый тип внутри Price (int / int64_t копеек или double рублей)
     using PriceRawType = std::decay_t<decltype(std::declval<Price>().getValue())>;
 
-    // Универсальное приведение ID товара из Лабы 1 (int, size_t или std::string) к std::string
     template <typename T>
     inline std::string productIdToString(const T& id) {
         if constexpr (std::is_convertible_v<T, std::string>) {
@@ -32,7 +30,6 @@ namespace Lab1Adapter {
             rubles = 0.0;
         }
         if constexpr (std::is_integral_v<PriceRawType>) {
-            // Если Price в Лабе 1 хранит копейки в int/int64_t (500 руб. = 50000 коп.):
             auto kopecks = static_cast<PriceRawType>(std::llround(rubles * 100.0));
             return Price(kopecks);
         }
@@ -84,7 +81,6 @@ namespace Lab1Adapter {
     namespace detail {
         template <typename T, typename = void>
         struct has_set_price_object : std::false_type {};
-
         template <typename T>
         struct has_set_price_object<T, std::void_t<decltype(std::declval<T&>().setPrice(std::declval<Price>()))>>
             : std::true_type {
@@ -92,14 +88,40 @@ namespace Lab1Adapter {
 
         template <typename T, typename = void>
         struct has_set_price_int : std::false_type {};
-
         template <typename T>
         struct has_set_price_int<T, std::void_t<decltype(std::declval<T&>().setPrice(std::declval<int>()))>>
             : std::true_type {
         };
+
+        template <typename T, typename = void>
+        struct has_get_quantity : std::false_type {};
+        template <typename T>
+        struct has_get_quantity<T, std::void_t<decltype(std::declval<const T&>().getQuantity())>>
+            : std::true_type {
+        };
+
+        template <typename T, typename = void>
+        struct has_set_quantity_object : std::false_type {};
+        template <typename T>
+        struct has_set_quantity_object<T, std::void_t<decltype(std::declval<T&>().setQuantity(std::declval<Quantity>()))>>
+            : std::true_type {
+        };
+
+        template <typename T, typename = void>
+        struct has_set_quantity_int : std::false_type {};
+        template <typename T>
+        struct has_set_quantity_int<T, std::void_t<decltype(std::declval<T&>().setQuantity(std::declval<int>()))>>
+            : std::true_type {
+        };
+
+        template <typename T, typename = void>
+        struct has_get_category : std::false_type {};
+        template <typename T>
+        struct has_get_category<T, std::void_t<decltype(std::declval<const T&>().getCategory())>>
+            : std::true_type {
+        };
     }
 
-    // Безопасно обновляет цену товара в каталоге, если в Product есть метод setPrice
     template <typename TProduct>
     inline bool tryUpdateProductPrice(TProduct& product, const Price& newPrice) {
         if constexpr (detail::has_set_price_object<TProduct>::value) {
@@ -114,6 +136,51 @@ namespace Lab1Adapter {
             (void)product;
             (void)newPrice;
             return false;
+        }
+    }
+
+    template <typename TProduct>
+    inline int getProductQuantity(const TProduct& product) {
+        if constexpr (detail::has_get_quantity<TProduct>::value) {
+            using QType = std::decay_t<decltype(product.getQuantity())>;
+            if constexpr (std::is_integral_v<QType>) {
+                return static_cast<int>(product.getQuantity());
+            }
+            else {
+                return quantityToInt(product.getQuantity());
+            }
+        }
+        else {
+            (void)product;
+            return 0;
+        }
+    }
+
+    template <typename TProduct>
+    inline bool tryUpdateProductQuantity(TProduct& product, int newQuantity) {
+        if constexpr (detail::has_set_quantity_object<TProduct>::value) {
+            product.setQuantity(Quantity(newQuantity));
+            return true;
+        }
+        else if constexpr (detail::has_set_quantity_int<TProduct>::value) {
+            product.setQuantity(newQuantity);
+            return true;
+        }
+        else {
+            (void)product;
+            (void)newQuantity;
+            return false;
+        }
+    }
+
+    template <typename TProduct>
+    inline std::string getProductCategory(const TProduct& product) {
+        if constexpr (detail::has_get_category<TProduct>::value) {
+            return product.getCategory();
+        }
+        else {
+            (void)product;
+            return "General";
         }
     }
 
