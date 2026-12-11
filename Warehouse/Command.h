@@ -4,11 +4,29 @@
 #include <vector>
 #include "ShopFacade.h"
 
-// Базовый интерфейс паттерна Команда (Command)
 class ICommand {
 public:
     virtual ~ICommand() = default;
     virtual std::string execute(ShopFacade& facade) = 0;
+};
+
+class SetLoggerCommand : public ICommand {
+private:
+    std::string loggerType_;
+    std::string filename_;
+
+public:
+    SetLoggerCommand(std::string loggerType, std::string filename = "shop_logs.txt");
+    std::string execute(ShopFacade& facade) override;
+};
+
+class SetFormatCommand : public ICommand {
+private:
+    std::string formatType_;
+
+public:
+    explicit SetFormatCommand(std::string formatType);
+    std::string execute(ShopFacade& facade) override;
 };
 
 class AddProductCommand : public ICommand {

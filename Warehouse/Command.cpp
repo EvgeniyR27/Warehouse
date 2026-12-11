@@ -1,6 +1,23 @@
 #include "Command.h"
 #include <utility>
 
+SetLoggerCommand::SetLoggerCommand(std::string loggerType, std::string filename)
+    : loggerType_(std::move(loggerType)),
+    filename_(std::move(filename)) {
+}
+
+std::string SetLoggerCommand::execute(ShopFacade& facade) {
+    return facade.setLogger(loggerType_, filename_);
+}
+
+SetFormatCommand::SetFormatCommand(std::string formatType)
+    : formatType_(std::move(formatType)) {
+}
+
+std::string SetFormatCommand::execute(ShopFacade& facade) {
+    return facade.setFormat(formatType_);
+}
+
 AddProductCommand::AddProductCommand(std::string type, int id, std::string name,
     double priceRubles, int quantity, double weightKg,
     std::string warehouseName)
