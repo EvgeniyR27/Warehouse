@@ -127,6 +127,7 @@
     <ClCompile Include="CommandChain.cpp" />
     <ClCompile Include="Delivery.cpp" />
     <ClCompile Include="Discount.cpp" />
+    <ClCompile Include="Logging.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Order.cpp" />
     <ClCompile Include="OrderItem.cpp" />
@@ -147,6 +148,7 @@
     <ClInclude Include="Delivery.h" />
     <ClInclude Include="Discount.h" />
     <ClInclude Include="Lab1Adapter.h" />
+    <ClInclude Include="Logging.h" />
     <ClInclude Include="Order.h" />
     <ClInclude Include="OrderItem.h" />
     <ClInclude Include="OrderManager.h" />
