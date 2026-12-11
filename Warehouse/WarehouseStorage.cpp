@@ -13,8 +13,9 @@ namespace {
     }
 }
 
-WarehouseStorage::WarehouseStorage(std::string name)
-    : name_(std::move(name)) {
+WarehouseStorage::WarehouseStorage(std::string name, std::shared_ptr<ILogger> logger)
+    : name_(std::move(name)),
+    logger_(std::move(logger)) {
     if (name_.empty()) {
         throw std::invalid_argument("Warehouse name cannot be empty");
     }
@@ -109,20 +110,41 @@ void WarehouseStorage::addProduct(std::unique_ptr<Product> product) {
         throw std::invalid_argument("Initial product quantity cannot be negative");
     }
 
+    std::string productInfo = toLogString(*product); // Используем operator<< для Product
+
     StockRecord rec;
     rec.product = std::move(product);
     rec.physicalQuantity = initialQty;
     rec.reservedQuantity = 0;
     records_.push_back(std::move(rec));
+
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "WAREHOUSE",
+            "Warehouse '" + name_ + "': received " + productInfo
+        ));
+    }
 }
 
-void WarehouseStorage::updatePrice(int productId, Price newPrice) {
+void WarehouseStorage::updatePrice(int productId, Price newPrice, const std::string& changedBy) {
     StockRecord* rec = findRecordMutable(productId);
     if (!rec) {
         throw std::runtime_error("Product ID " + std::to_string(productId) +
             " not found in warehouse '" + name_ + "'");
     }
+    double oldRubles = Lab1Adapter::priceToRubles(rec->product->getPrice());
+    double newRubles = Lab1Adapter::priceToRubles(newPrice);
     Lab1Adapter::tryUpdateProductPrice(*rec->product, newPrice);
+
+    if (logger_) {
+        std::ostringstream oss;
+        oss << std::fixed << std::setprecision(2)
+            << "Price change in '" << name_ << "': " << *rec->product
+            << " | old=" << oldRubles << " -> new=" << newRubles
+            << " (user: " << changedBy << ")";
+        logger_->log(LogEvent(LogLevel::INFO, "PRICE", oss.str()));
+    }
 }
 
 void WarehouseStorage::updateStock(int productId, int signedDelta) {
@@ -145,6 +167,15 @@ void WarehouseStorage::updateStock(int productId, int signedDelta) {
 
     rec->physicalQuantity = newPhysical;
     Lab1Adapter::tryUpdateProductQuantity(*rec->product, newPhysical);
+
+    if (logger_) {
+        std::ostringstream oss;
+        oss << "Warehouse '" << name_ << "': stock updated by "
+            << (signedDelta >= 0 ? "+" : "") << signedDelta
+            << " for " << *rec->product
+            << " (available=" << rec->getAvailableQuantity() << ")";
+        logger_->log(LogEvent(LogLevel::INFO, "WAREHOUSE", oss.str()));
+    }
 }
 
 void WarehouseStorage::removeProduct(int productId) {
@@ -159,7 +190,17 @@ void WarehouseStorage::removeProduct(int productId) {
             ": " + std::to_string(it->reservedQuantity) +
             " units are reserved by active orders");
     }
+
+    std::string removedInfo = toLogString(*it->product);
     records_.erase(it);
+
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "WAREHOUSE",
+            "Warehouse '" + name_ + "': removed " + removedInfo
+        ));
+    }
 }
 
 void WarehouseStorage::transferTo(WarehouseStorage& targetWarehouse, int productId, int quantity) {
@@ -180,13 +221,14 @@ void WarehouseStorage::transferTo(WarehouseStorage& targetWarehouse, int product
             "' for transfer. Available: " + std::to_string(src->getAvailableQuantity()));
     }
 
+    std::string productName = src->product->getName();
+
     StockRecord* dst = targetWarehouse.findRecordMutable(productId);
     if (dst) {
         dst->physicalQuantity += quantity;
         Lab1Adapter::tryUpdateProductQuantity(*dst->product, dst->physicalQuantity);
     }
     else {
-        // Используем полиморфное клонирование Product::clone() из ЛР №1
         std::unique_ptr<Product> cloned = src->product->clone();
         Lab1Adapter::tryUpdateProductQuantity(*cloned, quantity);
         StockRecord newRec;
@@ -198,6 +240,16 @@ void WarehouseStorage::transferTo(WarehouseStorage& targetWarehouse, int product
 
     src->physicalQuantity -= quantity;
     Lab1Adapter::tryUpdateProductQuantity(*src->product, src->physicalQuantity);
+
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "WAREHOUSE",
+            "Transfer: moved " + std::to_string(quantity) + " units of '" + productName +
+            "' (ID " + std::to_string(productId) + ") from '" + name_ +
+            "' to '" + targetWarehouse.getName() + "'"
+        ));
+    }
 }
 
 void WarehouseStorage::reserveItems(const std::vector<std::pair<int, int>>& items) {
@@ -205,7 +257,6 @@ void WarehouseStorage::reserveItems(const std::vector<std::pair<int, int>>& item
         throw std::invalid_argument("Order must contain at least one item");
     }
 
-    // Суммируем количество, если один и тот же товар указан дважды
     std::unordered_map<int, int> requiredByProduct;
     for (const auto& entry : items) {
         int productId = entry.first;
@@ -217,7 +268,6 @@ void WarehouseStorage::reserveItems(const std::vector<std::pair<int, int>>& item
         requiredByProduct[productId] += qty;
     }
 
-    // Фаза 1: Проверяем наличие ВСЕХ позиций до изменения состояния (атомарность)
     for (const auto& kv : requiredByProduct) {
         const StockRecord* rec = findRecordConst(kv.first);
         if (!rec) {
@@ -232,10 +282,19 @@ void WarehouseStorage::reserveItems(const std::vector<std::pair<int, int>>& item
         }
     }
 
-    // Фаза 2: Резервируем все позиции
+    std::ostringstream reservedSummary;
+    reservedSummary << "Warehouse '" << name_ << "': reserved ";
+    bool first = true;
     for (const auto& kv : requiredByProduct) {
         StockRecord* rec = findRecordMutable(kv.first);
         rec->reservedQuantity += kv.second;
+        if (!first) reservedSummary << ", ";
+        first = false;
+        reservedSummary << "'" << rec->product->getName() << "' (ID " << kv.first << ") x" << kv.second;
+    }
+
+    if (logger_) {
+        logger_->log(LogEvent(LogLevel::INFO, "WAREHOUSE", reservedSummary.str()));
     }
 }
 
@@ -255,6 +314,14 @@ void WarehouseStorage::commitShipment(const std::vector<OrderItem>& items) {
         rec->physicalQuantity -= qty;
         Lab1Adapter::tryUpdateProductQuantity(*rec->product, rec->physicalQuantity);
     }
+
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "WAREHOUSE",
+            "Warehouse '" + name_ + "': shipped order items and deducted physical stock | " + toLogString(*this)
+        ));
+    }
 }
 
 void WarehouseStorage::releaseReservation(const std::vector<OrderItem>& items) {
@@ -265,6 +332,14 @@ void WarehouseStorage::releaseReservation(const std::vector<OrderItem>& items) {
         if (rec) {
             rec->reservedQuantity = std::max(0, rec->reservedQuantity - qty);
         }
+    }
+
+    if (logger_) {
+        logger_->log(LogEvent(
+            LogLevel::INFO,
+            "WAREHOUSE",
+            "Warehouse '" + name_ + "': released reserved stock after cancellation"
+        ));
     }
 }
 
@@ -313,7 +388,7 @@ std::string WarehouseStorage::toString() const {
         oss << "  (empty)\n";
         return oss.str();
     }
-    for (const auto& rec : *this) { // Используем begin()/end() итератор склада
+    for (const auto& rec : *this) {
         oss << "  ID " << rec.product->getId()
             << " | " << rec.product->getName()
             << " (" << Lab1Adapter::getProductCategory(*rec.product) << ")"
@@ -324,4 +399,23 @@ std::string WarehouseStorage::toString() const {
             << " | Available: " << rec.getAvailableQuantity() << "\n";
     }
     return oss.str();
+}
+
+std::ostream& operator<<(std::ostream& os, const WarehouseStorage& warehouse) {
+    os << "WarehouseStorage[" << warehouse.name_ << ": ";
+    if (warehouse.records_.empty()) {
+        os << "empty";
+    }
+    else {
+        for (std::size_t i = 0; i < warehouse.records_.size(); ++i) {
+            if (i > 0) os << ", ";
+            const auto& rec = warehouse.records_[i];
+            os << rec.product->getName() << "(ID=" << rec.product->getId()
+                << ", phys=" << rec.physicalQuantity
+                << ", res=" << rec.reservedQuantity
+                << ", avail=" << rec.getAvailableQuantity() << ")";
+        }
+    }
+    os << "]";
+    return os;
 }
