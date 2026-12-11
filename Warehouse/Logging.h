@@ -32,7 +32,7 @@ struct LogEvent {
     static std::string getCurrentTimestamp();
 };
 
-// Перегрузка оператора вывода operator<< для классов Product и Warehouse из ЛР №1
+// Перегрузка оператора вывода operator<< для класса Product из ЛР №1
 inline std::ostream& operator<<(std::ostream& os, const Product& product) {
     std::ios_base::fmtflags flags = os.flags();
     std::streamsize prec = os.precision();
@@ -48,6 +48,22 @@ inline std::ostream& operator<<(std::ostream& os, const Product& product) {
     return os;
 }
 
+// Шаблонный помощник: корректно отбрасывает неактивную ветку if constexpr в C++17
+template <typename T>
+inline void printWarehouseElement(std::ostream& os, const T& item) {
+    if constexpr (std::is_pointer_v<T> ||
+        std::is_same_v<T, std::unique_ptr<Product>> ||
+        std::is_same_v<T, std::shared_ptr<Product>>) {
+        if (item) {
+            os << *item;
+        }
+    }
+    else {
+        os << item;
+    }
+}
+
+// Перегрузка оператора вывода operator<< для класса Warehouse из ЛР №1
 inline std::ostream& operator<<(std::ostream& os, const Warehouse& warehouse) {
     os << "Warehouse[";
     bool first = true;
@@ -56,17 +72,7 @@ inline std::ostream& operator<<(std::ostream& os, const Warehouse& warehouse) {
             os << ", ";
         }
         first = false;
-        using ItemType = std::decay_t<decltype(item)>;
-        if constexpr (std::is_pointer_v<ItemType> ||
-            std::is_same_v<ItemType, std::unique_ptr<Product>> ||
-            std::is_same_v<ItemType, std::shared_ptr<Product>>) {
-            if (item) {
-                os << *item;
-            }
-        }
-        else {
-            os << item;
-        }
+        printWarehouseElement(os, item);
     }
     os << "]";
     return os;
