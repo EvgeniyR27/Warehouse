@@ -4,18 +4,26 @@
 #include <utility>
 #include <vector>
 #include "ShopMediator.h"
+#include "Logging.h"
 
-// Паттерн Фасад (Facade): единый прикладной вход для работы с магазином и складом
 class ShopFacade {
 private:
+    std::shared_ptr<LoggingProxy> logger_;
     ShopMediator mediator_;
     int nextOrderIdToInspect_ = 1;
 
-public:
-    ShopFacade() = default;
+    void logUserAction(const std::string& action) const;
+    void logError(const std::string& errorMsg) const;
 
-    // Доступ к посреднику при необходимости подписки внешних наблюдателей или проверки логов
+public:
+    ShopFacade();
+
     ShopMediator& getMediator() { return mediator_; }
+    std::shared_ptr<LoggingProxy> getLogger() const { return logger_; }
+
+    // Управление подсистемой логирования через LoggingProxy
+    std::string setLogger(const std::string& loggerType, const std::string& filename = "shop_logs.txt");
+    std::string setFormat(const std::string& formatType);
 
     // Операции управления товарами и складами
     std::string addProduct(const std::string& type,
