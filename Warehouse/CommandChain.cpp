@@ -98,7 +98,42 @@ std::unique_ptr<ICommand> BaseCommandHandler::passToNext(const std::vector<std::
     return next_->handle(tokens);
 }
 
-// --- 1. ProductCommandHandler ---
+// --- 1. LoggingCommandHandler ---
+
+std::unique_ptr<ICommand> LoggingCommandHandler::handle(const std::vector<std::string>& tokens) {
+    if (tokens.empty()) {
+        return passToNext(tokens);
+    }
+
+    std::string t0 = lowerToken(tokens[0]);
+    std::string t1 = (tokens.size() > 1) ? lowerToken(tokens[1]) : "";
+
+    // set_logger <console|file|null> [Filename]  (или set logger ...)
+    if (t0 == "set_logger" || (t0 == "set" && t1 == "logger")) {
+        std::size_t argIdx = (t0 == "set_logger") ? 1 : 2;
+        if (tokens.size() <= argIdx || tokens.size() > argIdx + 2) {
+            throw std::invalid_argument(
+                "Invalid arguments for 'set_logger'. Usage: set_logger <console|file|null> [Filename]");
+        }
+        std::string type = tokens[argIdx];
+        std::string filename = (tokens.size() == argIdx + 2) ? tokens[argIdx + 1] : "shop_logs.txt";
+        return std::make_unique<SetLoggerCommand>(std::move(type), std::move(filename));
+    }
+
+    // set_format <text|json|csv>  (или set format ...)
+    if (t0 == "set_format" || (t0 == "set" && t1 == "format")) {
+        std::size_t argIdx = (t0 == "set_format") ? 1 : 2;
+        if (tokens.size() != argIdx + 1) {
+            throw std::invalid_argument(
+                "Invalid arguments for 'set_format'. Usage: set_format <text|json|csv>");
+        }
+        return std::make_unique<SetFormatCommand>(tokens[argIdx]);
+    }
+
+    return passToNext(tokens);
+}
+
+// --- 2. ProductCommandHandler ---
 
 std::unique_ptr<ICommand> ProductCommandHandler::handle(const std::vector<std::string>& tokens) {
     if (tokens.empty()) {
@@ -127,8 +162,8 @@ std::unique_ptr<ICommand> ProductCommandHandler::handle(const std::vector<std::s
         return std::make_unique<AddProductCommand>(type, assignedId, name, price, qty, weight, warehouse);
     }
 
-    // set price <ProductId> <NewPriceRub> [Warehouse]
-    if (t0 == "set" && t1 == "price") {
+    // set price <ProductId> <NewPriceRub> [Warehouse]  (или change price ...)
+    if ((t0 == "set" || t0 == "change") && t1 == "price") {
         if (tokens.size() < 4 || tokens.size() > 5) {
             throw std::invalid_argument(
                 "Invalid arguments for 'set price'. Usage: set price <ProductId> <NewPriceRub> [Warehouse]");
@@ -176,7 +211,7 @@ std::unique_ptr<ICommand> ProductCommandHandler::handle(const std::vector<std::s
     return passToNext(tokens);
 }
 
-// --- 2. OrderCommandHandler ---
+// --- 3. OrderCommandHandler ---
 
 std::unique_ptr<ICommand> OrderCommandHandler::handle(const std::vector<std::string>& tokens) {
     if (tokens.empty()) {
@@ -186,7 +221,6 @@ std::unique_ptr<ICommand> OrderCommandHandler::handle(const std::vector<std::str
     std::string t0 = lowerToken(tokens[0]);
     std::string t1 = (tokens.size() > 1) ? lowerToken(tokens[1]) : "";
 
-    // create order "<ClientId>" <Id:Qty[,Id:Qty...]> <courier|pickup|post> [Region] [Discount] [Warehouse]
     if (t0 == "create" && t1 == "order") {
         if (tokens.size() < 5 || tokens.size() > 8) {
             throw std::invalid_argument(
@@ -204,7 +238,6 @@ std::unique_ptr<ICommand> OrderCommandHandler::handle(const std::vector<std::str
             std::move(region), std::move(discount), std::move(warehouse));
     }
 
-    // confirm payment <OrderId>
     if (t0 == "confirm" && t1 == "payment") {
         if (tokens.size() != 3) {
             throw std::invalid_argument("Invalid arguments for 'confirm payment'. Usage: confirm payment <OrderId>");
@@ -213,7 +246,6 @@ std::unique_ptr<ICommand> OrderCommandHandler::handle(const std::vector<std::str
         return std::make_unique<ConfirmPaymentCommand>(orderId);
     }
 
-    // ship order <OrderId>
     if (t0 == "ship" && t1 == "order") {
         if (tokens.size() != 3) {
             throw std::invalid_argument("Invalid arguments for 'ship order'. Usage: ship order <OrderId>");
@@ -222,7 +254,6 @@ std::unique_ptr<ICommand> OrderCommandHandler::handle(const std::vector<std::str
         return std::make_unique<ShipOrderCommand>(orderId);
     }
 
-    // deliver order <OrderId>
     if (t0 == "deliver" && t1 == "order") {
         if (tokens.size() != 3) {
             throw std::invalid_argument("Invalid arguments for 'deliver order'. Usage: deliver order <OrderId>");
@@ -231,7 +262,6 @@ std::unique_ptr<ICommand> OrderCommandHandler::handle(const std::vector<std::str
         return std::make_unique<DeliverOrderCommand>(orderId);
     }
 
-    // cancel order <OrderId>
     if (t0 == "cancel" && t1 == "order") {
         if (tokens.size() != 3) {
             throw std::invalid_argument("Invalid arguments for 'cancel order'. Usage: cancel order <OrderId>");
@@ -243,7 +273,7 @@ std::unique_ptr<ICommand> OrderCommandHandler::handle(const std::vector<std::str
     return passToNext(tokens);
 }
 
-// --- 3. QueryCommandHandler ---
+// --- 4. QueryCommandHandler ---
 
 std::unique_ptr<ICommand> QueryCommandHandler::handle(const std::vector<std::string>& tokens) {
     if (tokens.empty()) {
@@ -253,7 +283,7 @@ std::unique_ptr<ICommand> QueryCommandHandler::handle(const std::vector<std::str
     std::string t0 = lowerToken(tokens[0]);
     std::string t1 = (tokens.size() > 1) ? lowerToken(tokens[1]) : "";
 
-    if (t0 == "show" && t1 == "products") {
+    if (t0 == "show" && (t1 == "products" || t1 == "warehouse")) {
         if (tokens.size() > 3) {
             throw std::invalid_argument("Invalid arguments for 'show products'. Usage: show products [Warehouse]");
         }
@@ -268,8 +298,8 @@ std::unique_ptr<ICommand> QueryCommandHandler::handle(const std::vector<std::str
         return std::make_unique<ShowOrdersCommand>();
     }
 
-    if (t0 == "show" && t1 == "statistics") {
-        if (tokens.size() != 2) {
+    if ((t0 == "show" && t1 == "statistics") || t0 == "status") {
+        if ((t0 == "show" && tokens.size() != 2) || (t0 == "status" && tokens.size() != 1)) {
             throw std::invalid_argument("Invalid arguments for 'show statistics'. Usage: show statistics");
         }
         return std::make_unique<ShowStatisticsCommand>();
@@ -288,13 +318,15 @@ std::unique_ptr<ICommand> QueryCommandHandler::handle(const std::vector<std::str
 // --- CommandParserChain ---
 
 CommandParserChain::CommandParserChain() {
+    auto loggingHandler = std::make_shared<LoggingCommandHandler>();
     auto productHandler = std::make_shared<ProductCommandHandler>();
     auto orderHandler = std::make_shared<OrderCommandHandler>();
     auto queryHandler = std::make_shared<QueryCommandHandler>();
 
+    loggingHandler->setNext(productHandler);
     productHandler->setNext(orderHandler);
     orderHandler->setNext(queryHandler);
-    head_ = productHandler;
+    head_ = loggingHandler;
 }
 
 std::vector<std::string> CommandParserChain::tokenize(const std::string& input) {

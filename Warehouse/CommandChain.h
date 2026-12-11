@@ -4,7 +4,6 @@
 #include <vector>
 #include "Command.h"
 
-// Базовый узел Цепочки обязанностей (Chain of Responsibility)
 class ICommandHandler {
 public:
     virtual ~ICommandHandler() = default;
@@ -23,7 +22,13 @@ public:
     void setNext(std::shared_ptr<ICommandHandler> next) override;
 };
 
-// 1. Обработчик товарных и складских команд
+// 1. Обработчик команд настройки логирования (set_logger / set_format)
+class LoggingCommandHandler : public BaseCommandHandler {
+public:
+    std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) override;
+};
+
+// 2. Обработчик товарных и складских команд
 class ProductCommandHandler : public BaseCommandHandler {
 private:
     int autoProductIdCounter_ = 200;
@@ -32,19 +37,18 @@ public:
     std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) override;
 };
 
-// 2. Обработчик команд жизненного цикла заказа
+// 3. Обработчик команд жизненного цикла заказа
 class OrderCommandHandler : public BaseCommandHandler {
 public:
     std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) override;
 };
 
-// 3. Обработчик информационных команд (show / help)
+// 4. Обработчик информационных команд (show / status / help)
 class QueryCommandHandler : public BaseCommandHandler {
 public:
     std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) override;
 };
 
-// Единый парсер-диспетчер: разбивает строку на токены (с поддержкой кавычек) и запускает цепочку
 class CommandParserChain {
 private:
     std::shared_ptr<ICommandHandler> head_;
