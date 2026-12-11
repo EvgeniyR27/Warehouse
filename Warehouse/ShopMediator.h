@@ -8,8 +8,8 @@
 #include "OrderManager.h"
 #include "Delivery.h"
 #include "Discount.h"
+#include "Logging.h"
 
-// Контракт Посредника (Mediator) для координации подсистем магазина
 class IShopMediator {
 public:
     virtual ~IShopMediator() = default;
@@ -30,15 +30,14 @@ public:
 
 class ShopMediator : public IShopMediator {
 private:
+    std::shared_ptr<LoggingProxy> logger_;
     std::unordered_map<std::string, std::shared_ptr<WarehouseStorage>> warehouses_;
     OrderManager orderManager_;
 
-    // Переиспользуемые прокси доставки из 2-й работы (сохраняют кэш и журнал)
     std::shared_ptr<DeliveryProxy> courierProxy_;
     std::shared_ptr<DeliveryProxy> pickupProxy_;
     std::shared_ptr<DeliveryProxy> postProxy_;
 
-    // Привязка заказа к его складу и прокси доставки
     std::unordered_map<int, std::string> orderWarehouses_;
     std::unordered_map<int, std::shared_ptr<DeliveryProxy>> orderDeliveries_;
 
@@ -46,7 +45,9 @@ private:
     static void applyDiscountPreset(Order& order, const std::string& discountCode);
 
 public:
-    ShopMediator();
+    explicit ShopMediator(std::shared_ptr<LoggingProxy> logger = std::make_shared<LoggingProxy>());
+
+    std::shared_ptr<LoggingProxy> getLogger() const { return logger_; }
 
     WarehouseStorage& getWarehouse(const std::string& warehouseName = "Main");
     const WarehouseStorage& getWarehouse(const std::string& warehouseName = "Main") const;

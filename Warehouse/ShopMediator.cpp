@@ -11,12 +11,14 @@ namespace {
     }
 }
 
-ShopMediator::ShopMediator()
-    : courierProxy_(std::make_shared<DeliveryProxy>(std::make_shared<CourierDelivery>())),
+ShopMediator::ShopMediator(std::shared_ptr<LoggingProxy> logger)
+    : logger_(logger ? std::move(logger) : std::make_shared<LoggingProxy>()),
+    courierProxy_(std::make_shared<DeliveryProxy>(std::make_shared<CourierDelivery>())),
     pickupProxy_(std::make_shared<DeliveryProxy>(std::make_shared<PickupDelivery>())),
     postProxy_(std::make_shared<DeliveryProxy>(std::make_shared<PostDelivery>())) {
-    warehouses_.emplace("Main", std::make_shared<WarehouseStorage>("Main"));
-    warehouses_.emplace("Reserve", std::make_shared<WarehouseStorage>("Reserve"));
+    orderManager_.setLogger(logger_);
+    warehouses_.emplace("Main", std::make_shared<WarehouseStorage>("Main", logger_));
+    warehouses_.emplace("Reserve", std::make_shared<WarehouseStorage>("Reserve", logger_));
 }
 
 WarehouseStorage& ShopMediator::getWarehouse(const std::string& warehouseName) {
@@ -95,21 +97,17 @@ std::shared_ptr<Order> ShopMediator::createOrder(
     WarehouseStorage& warehouse = getWarehouse(warehouseName);
     auto deliveryProxy = resolveDeliveryProxy(deliveryType);
 
-    // 1. Атомарно проверяем и резервируем все позиции на складе
     warehouse.reserveItems(items);
 
     std::shared_ptr<Order> order;
     try {
-        // 2. Создаём заказ в OrderManager (проверяется лимит активных заказов клиента)
         order = orderManager_.createOrder(clientId, region);
 
-        // 3. Добавляем строки заказа из каталога склада
         for (const auto& entry : items) {
             const Product& product = warehouse.getProduct(entry.first);
             order->addItem(product, Quantity(entry.second));
         }
 
-        // 4. Назначаем доставку через DeliveryProxy (проверка веса/региона + кэш) и акции
         order->setDelivery(deliveryProxy);
         applyDiscountPreset(*order, discountCode);
 
@@ -118,7 +116,6 @@ std::shared_ptr<Order> ShopMediator::createOrder(
         return order;
     }
     catch (...) {
-        // Откат при любой ошибке (недостаток лимита, недоступная доставка, неверная акция)
         if (order) {
             order->cancel();
             warehouse.releaseReservation(order->getItems());
@@ -142,7 +139,6 @@ void ShopMediator::confirmPayment(int orderId) {
         throw std::runtime_error("Order #" + std::to_string(orderId) + " not found");
     }
     if (order->getStatus() == OrderStatus::Paid) {
-        // Повторная оплата не создаёт второй платёж и не меняет оборот/остатки
         return;
     }
     order->pay();
@@ -163,7 +159,6 @@ void ShopMediator::shipOrder(int orderId) {
         throw std::runtime_error("Delivery proxy not configured for Order #" + std::to_string(orderId));
     }
 
-    // Проверяем доступность доставки через DeliveryProxy ДО изменения статуса и списания товара
     Price deliveryCost = delivIt->second->getCost(*order);
     (void)deliveryCost;
 
@@ -193,10 +188,8 @@ void ShopMediator::cancelOrder(int orderId) {
             " cannot be cancelled in status " + orderStatusToString(order->getStatus()));
     }
 
-    // Переводим в Cancelled (если заказ был Paid, Observer в OrderManager оформит возврат)
     order->cancel();
 
-    // Однократно освобождаем зарезервированный остаток на складе
     auto whIt = orderWarehouses_.find(orderId);
     if (whIt != orderWarehouses_.end()) {
         WarehouseStorage& warehouse = getWarehouse(whIt->second);
