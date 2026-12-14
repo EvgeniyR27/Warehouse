@@ -1,371 +1,314 @@
 #include "CommandChain.h"
-#include <algorithm>
+
 #include <cctype>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace {
-    std::string lowerToken(std::string s) {
-        std::transform(s.begin(), s.end(), s.begin(),
-            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return s;
-    }
 
-    int parseIntStrict(const std::string& text, const std::string& fieldName) {
-        if (text.empty()) {
-            throw std::invalid_argument("Empty integer value for " + fieldName);
-        }
-        std::size_t pos = 0;
-        int val = 0;
-        try {
-            val = std::stoi(text, &pos);
-        }
-        catch (...) {
-            throw std::invalid_argument("Invalid integer '" + text + "' for " + fieldName);
-        }
-        if (pos != text.size()) {
-            throw std::invalid_argument("Invalid integer '" + text + "' for " + fieldName);
-        }
-        return val;
-    }
-
-    double parseDoubleStrict(const std::string& text, const std::string& fieldName) {
-        if (text.empty()) {
-            throw std::invalid_argument("Empty numeric value for " + fieldName);
-        }
-        std::size_t pos = 0;
-        double val = 0.0;
-        try {
-            val = std::stod(text, &pos);
-        }
-        catch (...) {
-            throw std::invalid_argument("Invalid number '" + text + "' for " + fieldName);
-        }
-        if (pos != text.size()) {
-            throw std::invalid_argument("Invalid number '" + text + "' for " + fieldName);
-        }
-        return val;
-    }
-
-    double getDefaultWeightForType(const std::string& type) {
-        std::string t = lowerToken(type);
-        if (t == "smartphone") return 0.2;
-        if (t == "laptop")     return 2.5;
-        if (t == "tshirt" || t == "t-shirt") return 0.25;
-        if (t == "jacket")     return 1.5;
-        if (t == "milk")       return 1.0;
-        if (t == "bread")      return 0.5;
-        return 1.0;
-    }
-
-    std::vector<std::pair<int, int>> parseOrderItemsList(const std::string& spec) {
-        if (spec.empty()) {
-            throw std::invalid_argument("Order items specification cannot be empty");
-        }
+    std::vector<std::pair<int, int>> parseOrderItemsToken(const std::string& spec) {
         std::vector<std::pair<int, int>> result;
         std::stringstream ss(spec);
-        std::string part;
-        while (std::getline(ss, part, ',')) {
-            auto colonPos = part.find(':');
+        std::string entry;
+
+        while (std::getline(ss, entry, ',')) {
+            if (entry.empty()) {
+                continue;
+            }
+            size_t colonPos = entry.find(':');
             if (colonPos == std::string::npos) {
-                throw std::invalid_argument("Invalid item format '" + part + "'. Expected <productId>:<quantity>");
+                int productId = std::stoi(entry);
+                result.emplace_back(productId, 1);
             }
-            std::string idStr = part.substr(0, colonPos);
-            std::string qtyStr = part.substr(colonPos + 1);
-            int id = parseIntStrict(idStr, "productId");
-            int qty = parseIntStrict(qtyStr, "quantity");
-            if (qty <= 0) {
-                throw std::invalid_argument("Ordered quantity must be positive for product ID " + std::to_string(id));
+            else {
+                int productId = std::stoi(entry.substr(0, colonPos));
+                int quantity = std::stoi(entry.substr(colonPos + 1));
+                result.emplace_back(productId, quantity);
             }
-            result.emplace_back(id, qty);
         }
+
         if (result.empty()) {
-            throw std::invalid_argument("No valid items found in order specification");
+            throw std::runtime_error("Order must contain at least one item");
         }
         return result;
     }
-}
 
-void BaseCommandHandler::setNext(std::shared_ptr<ICommandHandler> next) {
-    next_ = std::move(next);
-}
-
-std::unique_ptr<ICommand> BaseCommandHandler::passToNext(const std::vector<std::string>& tokens) {
-    if (!next_) {
-        std::string cmdName = tokens.empty() ? "" : tokens[0];
-        throw std::invalid_argument("Unknown command '" + cmdName + "'. Type 'help' for command list.");
+    bool isWarehouseName(const std::string& token) {
+        return token == "Main" || token == "Reserve";
     }
-    return next_->handle(tokens);
+
+} // namespace
+
+void CommandHandler::setNext(std::unique_ptr<CommandHandler> next) {
+    next_ = std::move(next);
 }
 
 // --- 1. LoggingCommandHandler ---
 
-std::unique_ptr<ICommand> LoggingCommandHandler::handle(const std::vector<std::string>& tokens) {
-    if (tokens.empty()) {
-        return passToNext(tokens);
+std::unique_ptr<Command> LoggingCommandHandler::handle(const std::vector<std::string>& tokens, size_t argIdx) {
+    if (argIdx >= tokens.size()) {
+        return nullptr;
     }
 
-    std::string t0 = lowerToken(tokens[0]);
-    std::string t1 = (tokens.size() > 1) ? lowerToken(tokens[1]) : "";
-
-    // set_logger <console|file|null> [Filename]  (или set logger ...)
-    if (t0 == "set_logger" || (t0 == "set" && t1 == "logger")) {
-        std::size_t argIdx = (t0 == "set_logger") ? 1 : 2;
-        if (tokens.size() <= argIdx || tokens.size() > argIdx + 2) {
-            throw std::invalid_argument(
-                "Invalid arguments for 'set_logger'. Usage: set_logger <console|file|null> [Filename]");
+    if (tokens[argIdx] == "set_logger") {
+        if (tokens.size() < argIdx + 2 || tokens.size() > argIdx + 3) {
+            throw std::runtime_error("Usage: set_logger <console|file|null> [filename]");
         }
-        std::string type = tokens[argIdx];
-        std::string filename = (tokens.size() == argIdx + 2) ? tokens[argIdx + 1] : "shop_logs.txt";
+        std::string type = tokens[argIdx + 1];
+        std::string filename = (tokens.size() == argIdx + 3) ? tokens[argIdx + 2] : "shop_logs.txt";
         return std::make_unique<SetLoggerCommand>(std::move(type), std::move(filename));
     }
 
-    // set_format <text|json|csv>  (или set format ...)
-    if (t0 == "set_format" || (t0 == "set" && t1 == "format")) {
-        std::size_t argIdx = (t0 == "set_format") ? 1 : 2;
-        if (tokens.size() != argIdx + 1) {
-            throw std::invalid_argument(
-                "Invalid arguments for 'set_format'. Usage: set_format <text|json|csv>");
+    if (tokens[argIdx] == "set_format") {
+        if (tokens.size() != argIdx + 2) {
+            throw std::runtime_error("Usage: set_format <text|json|csv>");
         }
-        return std::make_unique<SetFormatCommand>(tokens[argIdx]);
+        return std::make_unique<SetFormatCommand>(tokens[argIdx + 1]);
     }
 
-    return passToNext(tokens);
+    return next_ ? next_->handle(tokens, argIdx) : nullptr;
 }
 
-// --- 2. ProductCommandHandler ---
+// --- 2. SaveShopHandler ---
 
-std::unique_ptr<ICommand> ProductCommandHandler::handle(const std::vector<std::string>& tokens) {
-    if (tokens.empty()) {
-        return passToNext(tokens);
-    }
-
-    std::string t0 = lowerToken(tokens[0]);
-    std::string t1 = (tokens.size() > 1) ? lowerToken(tokens[1]) : "";
-
-    // add product <Type> "<Name>" <PriceRub> <Qty> [WeightKg] [Warehouse]
-    if (t0 == "add" && t1 == "product") {
-        if (tokens.size() < 6 || tokens.size() > 8) {
-            throw std::invalid_argument(
-                "Invalid arguments for 'add product'. Usage: add product <Type> \"<Name>\" <PriceRub> <Qty> [WeightKg] [Warehouse]");
+std::unique_ptr<Command> SaveShopHandler::handle(const std::vector<std::string>& tokens, size_t argIdx) {
+    if (argIdx < tokens.size() && tokens[argIdx] == "save") {
+        if (tokens.size() > argIdx + 2) {
+            throw std::runtime_error("Usage: save [filename]");
         }
-        std::string type = tokens[2];
-        std::string name = tokens[3];
-        double price = parseDoubleStrict(tokens[4], "PriceRub");
-        int qty = parseIntStrict(tokens[5], "Qty");
-        double weight = (tokens.size() >= 7)
-            ? parseDoubleStrict(tokens[6], "WeightKg")
-            : getDefaultWeightForType(type);
-        std::string warehouse = (tokens.size() == 8) ? tokens[7] : "Main";
-
-        int assignedId = autoProductIdCounter_++;
-        return std::make_unique<AddProductCommand>(type, assignedId, name, price, qty, weight, warehouse);
+        std::string filename = (tokens.size() == argIdx + 2) ? tokens[argIdx + 1] : "shop_save.sav";
+        return std::make_unique<SaveShopCommand>(std::move(filename));
     }
-
-    // set price <ProductId> <NewPriceRub> [Warehouse]  (или change price ...)
-    if ((t0 == "set" || t0 == "change") && t1 == "price") {
-        if (tokens.size() < 4 || tokens.size() > 5) {
-            throw std::invalid_argument(
-                "Invalid arguments for 'set price'. Usage: set price <ProductId> <NewPriceRub> [Warehouse]");
-        }
-        int id = parseIntStrict(tokens[2], "ProductId");
-        double price = parseDoubleStrict(tokens[3], "NewPriceRub");
-        std::string warehouse = (tokens.size() == 5) ? tokens[4] : "Main";
-        return std::make_unique<UpdatePriceCommand>(id, price, warehouse);
-    }
-
-    // update stock <ProductId> <SignedDelta> [Warehouse]
-    if (t0 == "update" && t1 == "stock") {
-        if (tokens.size() < 4 || tokens.size() > 5) {
-            throw std::invalid_argument(
-                "Invalid arguments for 'update stock'. Usage: update stock <ProductId> <SignedDelta> [Warehouse]");
-        }
-        int id = parseIntStrict(tokens[2], "ProductId");
-        int delta = parseIntStrict(tokens[3], "SignedDelta");
-        std::string warehouse = (tokens.size() == 5) ? tokens[4] : "Main";
-        return std::make_unique<UpdateStockCommand>(id, delta, warehouse);
-    }
-
-    // transfer <ProductId> <Qty> <FromWarehouse> <ToWarehouse>
-    if (t0 == "transfer") {
-        if (tokens.size() != 5) {
-            throw std::invalid_argument(
-                "Invalid arguments for 'transfer'. Usage: transfer <ProductId> <Qty> <FromWarehouse> <ToWarehouse>");
-        }
-        int id = parseIntStrict(tokens[1], "ProductId");
-        int qty = parseIntStrict(tokens[2], "Qty");
-        return std::make_unique<TransferProductCommand>(id, qty, tokens[3], tokens[4]);
-    }
-
-    // remove product <ProductId> [Warehouse]
-    if (t0 == "remove" && t1 == "product") {
-        if (tokens.size() < 3 || tokens.size() > 4) {
-            throw std::invalid_argument(
-                "Invalid arguments for 'remove product'. Usage: remove product <ProductId> [Warehouse]");
-        }
-        int id = parseIntStrict(tokens[2], "ProductId");
-        std::string warehouse = (tokens.size() == 4) ? tokens[3] : "Main";
-        return std::make_unique<RemoveProductCommand>(id, warehouse);
-    }
-
-    return passToNext(tokens);
+    return next_ ? next_->handle(tokens, argIdx) : nullptr;
 }
 
-// --- 3. OrderCommandHandler ---
+// --- 3. LoadShopHandler ---
 
-std::unique_ptr<ICommand> OrderCommandHandler::handle(const std::vector<std::string>& tokens) {
-    if (tokens.empty()) {
-        return passToNext(tokens);
+std::unique_ptr<Command> LoadShopHandler::handle(const std::vector<std::string>& tokens, size_t argIdx) {
+    if (argIdx < tokens.size() && tokens[argIdx] == "load") {
+        if (tokens.size() != argIdx + 2) {
+            throw std::runtime_error("Usage: load <filename>");
+        }
+        return std::make_unique<LoadShopCommand>(tokens[argIdx + 1]);
+    }
+    return next_ ? next_->handle(tokens, argIdx) : nullptr;
+}
+
+// --- 4. ProductCommandHandler ---
+
+std::unique_ptr<Command> ProductCommandHandler::handle(const std::vector<std::string>& tokens, size_t argIdx) {
+    if (argIdx >= tokens.size()) {
+        return nullptr;
     }
 
-    std::string t0 = lowerToken(tokens[0]);
-    std::string t1 = (tokens.size() > 1) ? lowerToken(tokens[1]) : "";
+    // add product <Category> "<Name>" <Price> <Qty> [Weight] [Warehouse] [Manufacturer] [Characteristics]
+    if (tokens.size() >= argIdx + 6 && tokens[argIdx] == "add" && tokens[argIdx + 1] == "product") {
+        std::string category = tokens[argIdx + 2];
+        std::string name = tokens[argIdx + 3];
+        double price = std::stod(tokens[argIdx + 4]);
+        int quantity = std::stoi(tokens[argIdx + 5]);
 
-    if (t0 == "create" && t1 == "order") {
-        if (tokens.size() < 5 || tokens.size() > 8) {
-            throw std::invalid_argument(
-                "Invalid arguments for 'create order'. Usage: create order \"<ClientId>\" <Id:Qty[,Id:Qty...]> <courier|pickup|post> [Region] [Discount] [Warehouse]");
+        double weight = 0.2;
+        std::string warehouse = "Main";
+        std::string manufacturer = "Generic";
+        std::string characteristics = "Standard";
+
+        size_t idx = argIdx + 6;
+        if (idx < tokens.size() && !isWarehouseName(tokens[idx])) {
+            weight = std::stod(tokens[idx]);
+            ++idx;
         }
-        std::string clientId = tokens[2];
-        auto items = parseOrderItemsList(tokens[3]);
-        std::string deliveryType = tokens[4];
-        std::string region = (tokens.size() >= 6) ? tokens[5] : "Moscow";
-        std::string discount = (tokens.size() >= 7) ? tokens[6] : "none";
-        std::string warehouse = (tokens.size() == 8) ? tokens[7] : "Main";
+        if (idx < tokens.size()) {
+            warehouse = tokens[idx++];
+        }
+        if (idx < tokens.size()) {
+            manufacturer = tokens[idx++];
+        }
+        if (idx < tokens.size()) {
+            characteristics = tokens[idx++];
+        }
+
+        return std::make_unique<AddProductCommand>(
+            std::move(category), std::move(name), price, quantity, weight,
+            std::move(warehouse), std::move(manufacturer), std::move(characteristics));
+    }
+
+    // set price <id> <newPrice> [warehouse]  ИЛИ  change price <id> <newPrice> [warehouse]
+    if (tokens.size() >= argIdx + 4 &&
+        (tokens[argIdx] == "set" || tokens[argIdx] == "change") &&
+        tokens[argIdx + 1] == "price") {
+        int id = std::stoi(tokens[argIdx + 2]);
+        double newPrice = std::stod(tokens[argIdx + 3]);
+        std::string warehouse = (tokens.size() >= argIdx + 5) ? tokens[argIdx + 4] : "Main";
+        return std::make_unique<SetPriceCommand>(id, newPrice, std::move(warehouse));
+    }
+
+    // update stock <id> <delta> [warehouse]
+    if (tokens.size() >= argIdx + 4 && tokens[argIdx] == "update" && tokens[argIdx + 1] == "stock") {
+        int id = std::stoi(tokens[argIdx + 2]);
+        int delta = std::stoi(tokens[argIdx + 3]);
+        std::string warehouse = (tokens.size() >= argIdx + 5) ? tokens[argIdx + 4] : "Main";
+        return std::make_unique<UpdateStockCommand>(id, delta, std::move(warehouse));
+    }
+
+    // remove product <id> [warehouse]
+    if (tokens.size() >= argIdx + 3 && tokens[argIdx] == "remove" && tokens[argIdx + 1] == "product") {
+        int id = std::stoi(tokens[argIdx + 2]);
+        std::string warehouse = (tokens.size() >= argIdx + 4) ? tokens[argIdx + 3] : "Main";
+        return std::make_unique<RemoveProductCommand>(id, std::move(warehouse));
+    }
+
+    // transfer <id> <qty> <from> <to>
+    if (tokens.size() == argIdx + 5 && tokens[argIdx] == "transfer") {
+        int id = std::stoi(tokens[argIdx + 1]);
+        int qty = std::stoi(tokens[argIdx + 2]);
+        return std::make_unique<TransferProductCommand>(id, qty, tokens[argIdx + 3], tokens[argIdx + 4]);
+    }
+
+    return next_ ? next_->handle(tokens, argIdx) : nullptr;
+}
+
+// --- 5. OrderCommandHandler ---
+
+std::unique_ptr<Command> OrderCommandHandler::handle(const std::vector<std::string>& tokens, size_t argIdx) {
+    if (argIdx >= tokens.size()) {
+        return nullptr;
+    }
+
+    // create order "<customer>" <id[:qty],...> <delivery> [region] [discount] [warehouse]
+    if (tokens.size() >= argIdx + 5 && tokens[argIdx] == "create" && tokens[argIdx + 1] == "order") {
+        std::string customer = tokens[argIdx + 2];
+        auto items = parseOrderItemsToken(tokens[argIdx + 3]);
+        std::string deliveryType = tokens[argIdx + 4];
+        std::string region = (tokens.size() >= argIdx + 6) ? tokens[argIdx + 5] : "Moscow";
+        std::string discount = (tokens.size() >= argIdx + 7) ? tokens[argIdx + 6] : "none";
+        std::string warehouse = (tokens.size() >= argIdx + 8) ? tokens[argIdx + 7] : "Main";
 
         return std::make_unique<CreateOrderCommand>(
-            std::move(clientId), std::move(items), std::move(deliveryType),
+            std::move(customer), std::move(items), std::move(deliveryType),
             std::move(region), std::move(discount), std::move(warehouse));
     }
 
-    if (t0 == "confirm" && t1 == "payment") {
-        if (tokens.size() != 3) {
-            throw std::invalid_argument("Invalid arguments for 'confirm payment'. Usage: confirm payment <OrderId>");
-        }
-        int orderId = parseIntStrict(tokens[2], "OrderId");
-        return std::make_unique<ConfirmPaymentCommand>(orderId);
+    // confirm payment <orderId> / pay order <orderId>
+    if (tokens.size() == argIdx + 3 &&
+        ((tokens[argIdx] == "confirm" && tokens[argIdx + 1] == "payment") ||
+            (tokens[argIdx] == "pay" && tokens[argIdx + 1] == "order"))) {
+        return std::make_unique<ConfirmPaymentCommand>(std::stoi(tokens[argIdx + 2]));
     }
 
-    if (t0 == "ship" && t1 == "order") {
-        if (tokens.size() != 3) {
-            throw std::invalid_argument("Invalid arguments for 'ship order'. Usage: ship order <OrderId>");
-        }
-        int orderId = parseIntStrict(tokens[2], "OrderId");
-        return std::make_unique<ShipOrderCommand>(orderId);
+    // ship order <orderId>
+    if (tokens.size() == argIdx + 3 && tokens[argIdx] == "ship" && tokens[argIdx + 1] == "order") {
+        return std::make_unique<ShipOrderCommand>(std::stoi(tokens[argIdx + 2]));
     }
 
-    if (t0 == "deliver" && t1 == "order") {
-        if (tokens.size() != 3) {
-            throw std::invalid_argument("Invalid arguments for 'deliver order'. Usage: deliver order <OrderId>");
-        }
-        int orderId = parseIntStrict(tokens[2], "OrderId");
-        return std::make_unique<DeliverOrderCommand>(orderId);
+    // deliver order <orderId>
+    if (tokens.size() == argIdx + 3 && tokens[argIdx] == "deliver" && tokens[argIdx + 1] == "order") {
+        return std::make_unique<DeliverOrderCommand>(std::stoi(tokens[argIdx + 2]));
     }
 
-    if (t0 == "cancel" && t1 == "order") {
-        if (tokens.size() != 3) {
-            throw std::invalid_argument("Invalid arguments for 'cancel order'. Usage: cancel order <OrderId>");
-        }
-        int orderId = parseIntStrict(tokens[2], "OrderId");
-        return std::make_unique<CancelOrderCommand>(orderId);
+    // cancel order <orderId>
+    if (tokens.size() == argIdx + 3 && tokens[argIdx] == "cancel" && tokens[argIdx + 1] == "order") {
+        return std::make_unique<CancelOrderCommand>(std::stoi(tokens[argIdx + 2]));
     }
 
-    return passToNext(tokens);
+    // activate discount <type> [value] [validUntil]
+    if (tokens.size() >= argIdx + 3 && tokens[argIdx] == "activate" && tokens[argIdx + 1] == "discount") {
+        std::string type = tokens[argIdx + 2];
+        double value = (tokens.size() >= argIdx + 4) ? std::stod(tokens[argIdx + 3]) : 0.0;
+        std::string validUntil = (tokens.size() >= argIdx + 5) ? tokens[argIdx + 4] : "2026-12-31";
+        return std::make_unique<ActivateDiscountCommand>(std::move(type), value, std::move(validUntil));
+    }
+
+    return next_ ? next_->handle(tokens, argIdx) : nullptr;
 }
 
-// --- 4. QueryCommandHandler ---
+// --- 6. QueryCommandHandler ---
 
-std::unique_ptr<ICommand> QueryCommandHandler::handle(const std::vector<std::string>& tokens) {
-    if (tokens.empty()) {
-        return passToNext(tokens);
+std::unique_ptr<Command> QueryCommandHandler::handle(const std::vector<std::string>& tokens, size_t argIdx) {
+    if (argIdx >= tokens.size()) {
+        return nullptr;
     }
 
-    std::string t0 = lowerToken(tokens[0]);
-    std::string t1 = (tokens.size() > 1) ? lowerToken(tokens[1]) : "";
-
-    if (t0 == "show" && (t1 == "products" || t1 == "warehouse")) {
-        if (tokens.size() > 3) {
-            throw std::invalid_argument("Invalid arguments for 'show products'. Usage: show products [Warehouse]");
+    if (tokens[argIdx] == "show" && tokens.size() >= argIdx + 2) {
+        if (tokens[argIdx + 1] == "products" || tokens[argIdx + 1] == "warehouse") {
+            std::string warehouse = (tokens.size() >= argIdx + 3) ? tokens[argIdx + 2] : "";
+            return std::make_unique<ShowProductsCommand>(std::move(warehouse));
         }
-        std::string warehouse = (tokens.size() == 3) ? tokens[2] : "";
-        return std::make_unique<ShowProductsCommand>(std::move(warehouse));
-    }
-
-    if (t0 == "show" && t1 == "orders") {
-        if (tokens.size() != 2) {
-            throw std::invalid_argument("Invalid arguments for 'show orders'. Usage: show orders");
+        if (tokens[argIdx + 1] == "orders") {
+            return std::make_unique<ShowOrdersCommand>();
         }
-        return std::make_unique<ShowOrdersCommand>();
-    }
-
-    if ((t0 == "show" && t1 == "statistics") || t0 == "status") {
-        if ((t0 == "show" && tokens.size() != 2) || (t0 == "status" && tokens.size() != 1)) {
-            throw std::invalid_argument("Invalid arguments for 'show statistics'. Usage: show statistics");
+        if (tokens[argIdx + 1] == "status") {
+            return std::make_unique<ShowStatusCommand>(false);
         }
-        return std::make_unique<ShowStatisticsCommand>();
-    }
-
-    if (t0 == "help") {
-        if (tokens.size() != 1) {
-            throw std::invalid_argument("Invalid arguments for 'help'. Usage: help");
+        if (tokens[argIdx + 1] == "statistics") {
+            return std::make_unique<ShowStatusCommand>(true);
         }
-        return std::make_unique<HelpCommand>();
     }
 
-    return passToNext(tokens);
+    if (tokens[argIdx] == "status") {
+        return std::make_unique<ShowStatusCommand>(false);
+    }
+
+    if (tokens[argIdx] == "statistics") {
+        return std::make_unique<ShowStatusCommand>(true);
+    }
+
+    return next_ ? next_->handle(tokens, argIdx) : nullptr;
 }
 
 // --- CommandParserChain ---
 
 CommandParserChain::CommandParserChain() {
-    auto loggingHandler = std::make_shared<LoggingCommandHandler>();
-    auto productHandler = std::make_shared<ProductCommandHandler>();
-    auto orderHandler = std::make_shared<OrderCommandHandler>();
-    auto queryHandler = std::make_shared<QueryCommandHandler>();
+    auto loggingHandler = std::make_unique<LoggingCommandHandler>();
+    auto saveHandler = std::make_unique<SaveShopHandler>();
+    auto loadHandler = std::make_unique<LoadShopHandler>();
+    auto productHandler = std::make_unique<ProductCommandHandler>();
+    auto orderHandler = std::make_unique<OrderCommandHandler>();
+    auto queryHandler = std::make_unique<QueryCommandHandler>();
 
-    loggingHandler->setNext(productHandler);
-    productHandler->setNext(orderHandler);
-    orderHandler->setNext(queryHandler);
-    head_ = loggingHandler;
+    orderHandler->setNext(std::move(queryHandler));
+    productHandler->setNext(std::move(orderHandler));
+    loadHandler->setNext(std::move(productHandler));
+    saveHandler->setNext(std::move(loadHandler));
+    loggingHandler->setNext(std::move(saveHandler));
+
+    head_ = std::move(loggingHandler);
 }
 
-std::vector<std::string> CommandParserChain::tokenize(const std::string& input) {
+std::vector<std::string> CommandParserChain::tokenize(const std::string& line) {
     std::vector<std::string> tokens;
     std::string current;
     bool inQuotes = false;
-    bool hasToken = false;
 
-    for (char ch : input) {
+    for (char ch : line) {
         if (ch == '"') {
             inQuotes = !inQuotes;
-            hasToken = true;
         }
         else if (!inQuotes && std::isspace(static_cast<unsigned char>(ch))) {
-            if (hasToken) {
+            if (!current.empty()) {
                 tokens.push_back(std::move(current));
                 current.clear();
-                hasToken = false;
             }
         }
         else {
             current.push_back(ch);
-            hasToken = true;
         }
     }
 
     if (inQuotes) {
-        throw std::invalid_argument("Syntax error: unclosed quotation mark in command");
+        throw std::runtime_error("Syntax error: unclosed quote in command");
     }
-    if (hasToken) {
+    if (!current.empty()) {
         tokens.push_back(std::move(current));
     }
     return tokens;
 }
 
-std::unique_ptr<ICommand> CommandParserChain::parse(const std::string& input) const {
-    auto tokens = tokenize(input);
-    if (tokens.empty()) {
+std::unique_ptr<Command> CommandParserChain::parse(const std::string& commandLine) const {
+    auto tokens = tokenize(commandLine);
+    if (tokens.empty() || !head_) {
         return nullptr;
     }
-    return head_->handle(tokens);
+    return head_->handle(tokens, 0);
 }

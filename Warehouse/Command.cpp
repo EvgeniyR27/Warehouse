@@ -1,146 +1,184 @@
 #include "Command.h"
+#include "ShopFacade.h"
+
 #include <utility>
 
-SetLoggerCommand::SetLoggerCommand(std::string loggerType, std::string filename)
-    : loggerType_(std::move(loggerType)),
-    filename_(std::move(filename)) {
+SetLoggerCommand::SetLoggerCommand(std::string type, std::string filename)
+    : type_(std::move(type)), filename_(std::move(filename)) {
 }
 
-std::string SetLoggerCommand::execute(ShopFacade& facade) {
-    return facade.setLogger(loggerType_, filename_);
+void SetLoggerCommand::execute(ShopFacade& facade) {
+    facade.setLogger(type_, filename_);
 }
 
-SetFormatCommand::SetFormatCommand(std::string formatType)
-    : formatType_(std::move(formatType)) {
+SetFormatCommand::SetFormatCommand(std::string format)
+    : format_(std::move(format)) {
 }
 
-std::string SetFormatCommand::execute(ShopFacade& facade) {
-    return facade.setFormat(formatType_);
+void SetFormatCommand::execute(ShopFacade& facade) {
+    facade.setFormat(format_);
 }
 
-AddProductCommand::AddProductCommand(std::string type, int id, std::string name,
-    double priceRubles, int quantity, double weightKg,
-    std::string warehouseName)
-    : type_(std::move(type)),
-    id_(id),
+SaveShopCommand::SaveShopCommand(std::string filename)
+    : filename_(std::move(filename)) {
+}
+
+void SaveShopCommand::execute(ShopFacade& facade) {
+    facade.saveShop(filename_);
+}
+
+LoadShopCommand::LoadShopCommand(std::string filename)
+    : filename_(std::move(filename)) {
+}
+
+void LoadShopCommand::execute(ShopFacade& facade) {
+    facade.loadShop(filename_);
+}
+
+AddProductCommand::AddProductCommand(std::string category,
+    std::string name,
+    double price,
+    int quantity,
+    double weight,
+    std::string warehouse,
+    std::string manufacturer,
+    std::string baseCharacteristics)
+    : category_(std::move(category)),
     name_(std::move(name)),
-    priceRubles_(priceRubles),
+    price_(price),
     quantity_(quantity),
-    weightKg_(weightKg),
-    warehouseName_(std::move(warehouseName)) {
+    weight_(weight),
+    warehouse_(std::move(warehouse)),
+    manufacturer_(std::move(manufacturer)),
+    baseCharacteristics_(std::move(baseCharacteristics)) {
 }
 
-std::string AddProductCommand::execute(ShopFacade& facade) {
-    return facade.addProduct(type_, id_, name_, priceRubles_, quantity_, weightKg_, warehouseName_);
+void AddProductCommand::execute(ShopFacade& facade) {
+    facade.addProduct(category_, name_, price_, quantity_, weight_,
+        warehouse_, manufacturer_, baseCharacteristics_);
 }
 
-UpdatePriceCommand::UpdatePriceCommand(int productId, double newPriceRubles, std::string warehouseName)
-    : productId_(productId),
-    newPriceRubles_(newPriceRubles),
-    warehouseName_(std::move(warehouseName)) {
+SetPriceCommand::SetPriceCommand(int productId, double newPrice, std::string warehouse)
+    : productId_(productId), newPrice_(newPrice), warehouse_(std::move(warehouse)) {
 }
 
-std::string UpdatePriceCommand::execute(ShopFacade& facade) {
-    return facade.updateProductPrice(productId_, newPriceRubles_, warehouseName_);
+void SetPriceCommand::execute(ShopFacade& facade) {
+    facade.updateProductPrice(productId_, newPrice_, warehouse_);
 }
 
-UpdateStockCommand::UpdateStockCommand(int productId, int signedDelta, std::string warehouseName)
-    : productId_(productId),
-    signedDelta_(signedDelta),
-    warehouseName_(std::move(warehouseName)) {
+UpdateStockCommand::UpdateStockCommand(int productId, int delta, std::string warehouse)
+    : productId_(productId), delta_(delta), warehouse_(std::move(warehouse)) {
 }
 
-std::string UpdateStockCommand::execute(ShopFacade& facade) {
-    return facade.updateProductStock(productId_, signedDelta_, warehouseName_);
+void UpdateStockCommand::execute(ShopFacade& facade) {
+    facade.updateProductStock(productId_, delta_, warehouse_);
 }
 
-TransferProductCommand::TransferProductCommand(int productId, int quantity,
-    std::string fromWarehouse, std::string toWarehouse)
+RemoveProductCommand::RemoveProductCommand(int productId, std::string warehouse)
+    : productId_(productId), warehouse_(std::move(warehouse)) {
+}
+
+void RemoveProductCommand::execute(ShopFacade& facade) {
+    facade.removeProduct(productId_, warehouse_);
+}
+
+TransferProductCommand::TransferProductCommand(int productId,
+    int quantity,
+    std::string fromWarehouse,
+    std::string toWarehouse)
     : productId_(productId),
     quantity_(quantity),
     fromWarehouse_(std::move(fromWarehouse)),
     toWarehouse_(std::move(toWarehouse)) {
 }
 
-std::string TransferProductCommand::execute(ShopFacade& facade) {
-    return facade.transferProduct(productId_, quantity_, fromWarehouse_, toWarehouse_);
+void TransferProductCommand::execute(ShopFacade& facade) {
+    facade.transferProduct(productId_, quantity_, fromWarehouse_, toWarehouse_);
 }
 
-RemoveProductCommand::RemoveProductCommand(int productId, std::string warehouseName)
-    : productId_(productId),
-    warehouseName_(std::move(warehouseName)) {
-}
-
-std::string RemoveProductCommand::execute(ShopFacade& facade) {
-    return facade.removeProduct(productId_, warehouseName_);
-}
-
-CreateOrderCommand::CreateOrderCommand(std::string clientId,
+CreateOrderCommand::CreateOrderCommand(std::string customer,
     std::vector<std::pair<int, int>> items,
     std::string deliveryType,
     std::string region,
-    std::string discountCode,
-    std::string warehouseName)
-    : clientId_(std::move(clientId)),
+    std::string discountType,
+    std::string warehouse)
+    : customer_(std::move(customer)),
     items_(std::move(items)),
     deliveryType_(std::move(deliveryType)),
     region_(std::move(region)),
-    discountCode_(std::move(discountCode)),
-    warehouseName_(std::move(warehouseName)) {
+    discountType_(std::move(discountType)),
+    warehouse_(std::move(warehouse)) {
 }
 
-std::string CreateOrderCommand::execute(ShopFacade& facade) {
-    return facade.createOrder(clientId_, items_, deliveryType_, region_, discountCode_, warehouseName_);
+void CreateOrderCommand::execute(ShopFacade& facade) {
+    facade.createOrder(customer_, items_, deliveryType_, region_, discountType_, warehouse_);
 }
 
 ConfirmPaymentCommand::ConfirmPaymentCommand(int orderId)
     : orderId_(orderId) {
 }
 
-std::string ConfirmPaymentCommand::execute(ShopFacade& facade) {
-    return facade.confirmPayment(orderId_);
+void ConfirmPaymentCommand::execute(ShopFacade& facade) {
+    facade.confirmPayment(orderId_);
 }
 
 ShipOrderCommand::ShipOrderCommand(int orderId)
     : orderId_(orderId) {
 }
 
-std::string ShipOrderCommand::execute(ShopFacade& facade) {
-    return facade.shipOrder(orderId_);
+void ShipOrderCommand::execute(ShopFacade& facade) {
+    facade.shipOrder(orderId_);
 }
 
 DeliverOrderCommand::DeliverOrderCommand(int orderId)
     : orderId_(orderId) {
 }
 
-std::string DeliverOrderCommand::execute(ShopFacade& facade) {
-    return facade.deliverOrder(orderId_);
+void DeliverOrderCommand::execute(ShopFacade& facade) {
+    facade.deliverOrder(orderId_);
 }
 
 CancelOrderCommand::CancelOrderCommand(int orderId)
     : orderId_(orderId) {
 }
 
-std::string CancelOrderCommand::execute(ShopFacade& facade) {
-    return facade.cancelOrder(orderId_);
+void CancelOrderCommand::execute(ShopFacade& facade) {
+    facade.cancelOrder(orderId_);
 }
 
-ShowProductsCommand::ShowProductsCommand(std::string warehouseName)
-    : warehouseName_(std::move(warehouseName)) {
+ActivateDiscountCommand::ActivateDiscountCommand(std::string type,
+    double value,
+    std::string validUntil)
+    : type_(std::move(type)),
+    value_(value),
+    validUntil_(std::move(validUntil)) {
 }
 
-std::string ShowProductsCommand::execute(ShopFacade& facade) {
-    return facade.showProducts(warehouseName_);
+void ActivateDiscountCommand::execute(ShopFacade& facade) {
+    facade.activateDiscount(type_, value_, validUntil_);
 }
 
-std::string ShowOrdersCommand::execute(ShopFacade& facade) {
-    return facade.showOrders();
+ShowProductsCommand::ShowProductsCommand(std::string warehouse)
+    : warehouse_(std::move(warehouse)) {
 }
 
-std::string ShowStatisticsCommand::execute(ShopFacade& facade) {
-    return facade.showStatistics();
+void ShowProductsCommand::execute(ShopFacade& facade) {
+    facade.showProducts(warehouse_);
 }
 
-std::string HelpCommand::execute(ShopFacade& facade) {
-    return facade.getHelp();
+void ShowOrdersCommand::execute(ShopFacade& facade) {
+    facade.showOrders();
+}
+
+ShowStatusCommand::ShowStatusCommand(bool detailed)
+    : detailed_(detailed) {
+}
+
+void ShowStatusCommand::execute(ShopFacade& facade) {
+    if (detailed_) {
+        facade.showStatistics();
+    }
+    else {
+        facade.showStatus();
+    }
 }

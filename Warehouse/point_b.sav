@@ -1,0 +1,79 @@
+SHOP_SAVE_V1
+1
+47BAB664
+{
+  "productsData": [
+    {
+      "id": 1,
+      "name": "iPhone 15",
+      "category": "Smartphone",
+      "price": 95000.00,
+      "weight": 0.00,
+      "manufacturer": "Generic",
+      "baseCharacteristics": "Standard"
+    },
+    {
+      "id": 3,
+      "name": "ASUS Zenbook",
+      "category": "Laptop",
+      "price": 120000.00,
+      "weight": 1.00,
+      "manufacturer": "Generic",
+      "baseCharacteristics": "Standard"
+    }
+  ],
+  "warehouseStock": [
+    {
+      "warehouseId": "Main",
+      "productId": 1,
+      "quantity": 5,
+      "reservedQuantity": 1
+    },
+    {
+      "warehouseId": "Main",
+      "productId": 3,
+      "quantity": 4,
+      "reservedQuantity": 0
+    }
+  ],
+  "ordersData": [
+    {
+      "id": 1,
+      "customer": "Иван",
+      "status": "Pending",
+      "deliveryType": "courier",
+      "region": "Moscow",
+      "warehouseName": "Main",
+      "deliveryCost": 500.00,
+      "totalAmount": 100500.00,
+      "createdAt": "2026-12-14 23:09:45",
+      "appliedDiscounts": [],
+      "items": [
+        {"productId": 1, "productName": "iPhone 15", "quantity": 1, "priceAtOrder": 100000.00, "unitWeight": 0.00}
+      ]
+    }
+  ],
+  "activeDiscounts": [
+    {
+      "type": "percent",
+      "percent": 10.00,
+      "cashbackRate": 0.00,
+      "isActive": true,
+      "validUntil": "2026-12-31"
+    },
+    {
+      "type": "freedelivery",
+      "percent": 0.00,
+      "cashbackRate": 0.00,
+      "isActive": true,
+      "validUntil": "2026-12-31"
+    }
+  ],
+  "shopSettings": {
+    "maxActiveOrders": 5,
+    "warehouseLoadLimit": 1000,
+    "defaultDeliveryType": "courier",
+    "region": "Moscow",
+    "vatRate": 0.00
+  }
+}

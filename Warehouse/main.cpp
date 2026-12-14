@@ -1,130 +1,116 @@
-#include <iostream>
-#include <string>
 #include "CommandChain.h"
 #include "ShopFacade.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef NOGDI
+#define NOGDI
+#endif
+#include <windows.h>
+#ifdef ERROR
+#undef ERROR
+#endif
+#endif
+
+#include <clocale>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
 namespace {
-    void executeCommandLine(CommandParserChain& parser, ShopFacade& facade, const std::string& line) {
-        std::cout << "> " << line << "\n";
+
+    void runCommand(CommandParserChain& parser, ShopFacade& facade, const std::string& line) {
+        std::cout << "\n> " << line << "\n";
         try {
             auto cmd = parser.parse(line);
-            if (cmd) {
-                std::cout << cmd->execute(facade) << "\n";
+            if (!cmd) {
+                throw std::runtime_error("Неизвестная команда: " + line);
             }
+            cmd->execute(facade);
         }
         catch (const std::exception& ex) {
             std::cout << "[ERROR] " << ex.what() << "\n";
         }
     }
-}
+
+    void corruptSaveFile(const std::string& filename) {
+        std::fstream file(filename, std::ios::in | std::ios::out | std::ios::binary);
+        if (!file.is_open()) {
+            throw std::runtime_error("Не удалось открыть файл для симуляции повреждения: " + filename);
+        }
+        file.seekg(0, std::ios::end);
+        std::streamoff size = file.tellg();
+        if (size > 30) {
+            file.seekp(size - 10, std::ios::beg);
+            file.put('X');
+            file.flush();
+        }
+    }
+
+} // namespace
 
 int main() {
+#ifdef _WIN32
+    SetConsoleCP(1251);
+    SetConsoleOutputCP(1251);
+#endif
+    std::setlocale(LC_ALL, "Russian");
+
     ShopFacade facade;
     CommandParserChain parser;
 
-    std::cout << "====================================================================\n";
-    std::cout << "SCENARIO 1: LAB 1 & 2 COMPATIBILITY + PRODUCT & WAREHOUSE MANAGEMENT\n";
-    std::cout << "====================================================================\n";
+    std::cout << "=== ЛР №5: Сериализация состояния магазина (Memento + RAII + CRC32) ===\n";
 
-    // Создаём товары через фабрики ЛР №1 (IDs будут назначены 200, 201, 202)
-    executeCommandLine(parser, facade, "add product Laptop \"Gaming Laptop\" 80000.00 3 2.5 Main");
-    executeCommandLine(parser, facade, "add product Smartphone \"Flagship Phone\" 50000.00 5 0.2 Main");
-    executeCommandLine(parser, facade, "add product Jacket \"Winter Jacket\" 15000.00 4 1.8 Main");
+    // Сценарий 1: Сохранение текущего состояния
+    std::cout << "\n--- Сценарий 1: Сохранение текущего состояния ---\n";
+    runCommand(parser, facade, "add product Smartphone \"iPhone 15\" 100000 5");
+    runCommand(parser, facade, "create order \"Иван\" 1 courier");
+    runCommand(parser, facade, "save shop1.sav");
 
-    // Перемещение свободного остатка на второй учебный склад Reserve (использует Product::clone())
-    executeCommandLine(parser, facade, "transfer 201 2 Main Reserve");
-    executeCommandLine(parser, facade, "show products");
+    // Сценарий 2: Загрузка сохранённого состояния
+    std::cout << "\n--- Сценарий 2: Загрузка сохранённого состояния ---\n";
+    runCommand(parser, facade, "add product Laptop \"MacBook Air\" 150000 3");
+    runCommand(parser, facade, "load shop1.sav");
+    runCommand(parser, facade, "show products");
+    runCommand(parser, facade, "show orders");
 
-    std::cout << "====================================================================\n";
-    std::cout << "SCENARIO 2: STOCK RESERVATION, INSUFFICIENT STOCK & ATOMIC ROLLBACK\n";
-    std::cout << "====================================================================\n";
+    // Сценарий 3: Загрузка повреждённого файла
+    std::cout << "\n--- Сценарий 3: Загрузка повреждённого файла ---\n";
+    corruptSaveFile("shop1.sav");
+    runCommand(parser, facade, "load shop1.sav");
+    runCommand(parser, facade, "show products");
 
-    // На складе Main доступно 3 ноутбука (ID 200). Заказываем 2 шт. -> успех, остаётся 1 свободный
-    executeCommandLine(parser, facade, "create order \"client_ivan\" 200:2 courier Moscow all");
+    // Сценарий 4: Сохранение во время активной работы и продолжение без перезапуска
+    std::cout << "\n--- Сценарий 4: Сохранение в середине работы и откат изменений ---\n";
+    runCommand(parser, facade, "save mid.sav");
+    runCommand(parser, facade, "change price 1 90000");
+    runCommand(parser, facade, "show products");
+    runCommand(parser, facade, "load mid.sav");
+    runCommand(parser, facade, "show products");
 
-    // Второй заказ на оставшиеся 2 ноутбука -> отклоняется, первый заказ и остатки не портятся
-    executeCommandLine(parser, facade, "create order \"client_anna\" 200:2 courier Moscow none");
+    // Сценарий 5: Сохранение и восстановление активных скидок
+    std::cout << "\n--- Сценарий 5: Сохранение и восстановление активных скидок ---\n";
+    runCommand(parser, facade, "activate discount percent 10");
+    runCommand(parser, facade, "save promo.sav");
+    runCommand(parser, facade, "load mid.sav");
+    runCommand(parser, facade, "load promo.sav");
+    runCommand(parser, facade, "show statistics");
 
-    // Многопозиционный заказ: 1-я позиция (Phone ID 201: 1 шт.) есть, 2-й (Laptop ID 200: 5 шт.) не хватает
-    // Атомарный откат: Phone ID 201 не остаётся частично зарезервированным!
-    executeCommandLine(parser, facade, "create order \"client_oleg\" 201:1,200:5 pickup Moscow none");
-    executeCommandLine(parser, facade, "show products Main");
-
-    std::cout << "====================================================================\n";
-    std::cout << "SCENARIO 3: PAYMENT, PRICE LOCK, DOUBLE PAYMENT & SHIPMENT\n";
-    std::cout << "====================================================================\n";
-
-    // Оплачиваем Order #1 и проверяем защиту от повторной оплаты
-    executeCommandLine(parser, facade, "confirm payment 1");
-    executeCommandLine(parser, facade, "confirm payment 1");
-
-    // Меняем каталожную цену ноутбука после оплаты -> сумма оплаченного Order #1 не меняется
-    executeCommandLine(parser, facade, "set price 200 120000.00 Main");
-
-    // Отправляем Order #1 -> статус Shipped, физический остаток списывается со склада
-    executeCommandLine(parser, facade, "ship order 1");
-    executeCommandLine(parser, facade, "deliver order 1");
-    executeCommandLine(parser, facade, "show products Main");
-    executeCommandLine(parser, facade, "show orders");
-
-    std::cout << "====================================================================\n";
-    std::cout << "SCENARIO 4: CANCELLATION BEFORE SHIPMENT & PROXY REJECTION ON SHIP\n";
-    std::cout << "====================================================================\n";
-
-    // Создаём Order #4 (2 куртки по 15 000 руб.), оплачиваем и отменяем до отправки
-    executeCommandLine(parser, facade, "create order \"client_maria\" 202:2 pickup Moscow none");
-    executeCommandLine(parser, facade, "confirm payment 4");
-    executeCommandLine(parser, facade, "cancel order 4");
-    // Повторная отмена не восстанавливает остаток второй раз
-    executeCommandLine(parser, facade, "cancel order 4");
-
-    // Создаём тяжёлый заказ (5 смартфонов + 4 куртки = 8.2 кг — ок, но 6 смартфонов + 5 курток > 10 кг для Post)
-    executeCommandLine(parser, facade, "update stock 202 +5 Main");
-    executeCommandLine(parser, facade, "create order \"client_dmitry\" 202:6 courier Moscow none");
-    // Меняем остаток с проверкой защиты от удаления зарезервированного товара
-    executeCommandLine(parser, facade, "remove product 202 Main");
-    executeCommandLine(parser, facade, "cancel order 5");
-    executeCommandLine(parser, facade, "show statistics");
-
-    std::cout << "====================================================================\n";
-    std::cout << "SCENARIO 5: CHAIN OF RESPONSIBILITY ERROR HANDLING\n";
-    std::cout << "====================================================================\n";
-
-    // Неизвестная команда vs неверные аргументы известной команды vs отсутствующий ID
-    executeCommandLine(parser, facade, "unknown command test");
-    executeCommandLine(parser, facade, "add product Smartphone \"Broken\" not_a_price 3");
-    executeCommandLine(parser, facade, "confirm payment 999");
-
-    std::cout << "\n--- DeliveryProxy Logs (from Lab 2 Proxy) ---\n";
-    for (const auto& entry : facade.getMediator().getCourierProxy()->getLogs()) {
-        std::cout << entry << "\n";
-    }
-
-    std::cout << "\n====================================================================\n";
-    std::cout << "INTERACTIVE MODE (type 'help' for commands or 'exit' to quit)\n";
-    std::cout << "====================================================================\n";
-
-    std::string userLine;
+    // Интерактивный режим
+    std::cout << "\n=== Интерактивный режим (команды: save <file>, load <file>, exit) ===\n";
+    std::string input;
     while (true) {
-        std::cout << "\nshop> ";
-        if (!std::getline(std::cin, userLine)) {
+        std::cout << "shop> ";
+        if (!std::getline(std::cin, input) || input == "exit") {
             break;
         }
-        if (userLine == "exit" || userLine == "quit") {
-            break;
-        }
-        if (userLine.empty()) {
+        if (input.empty()) {
             continue;
         }
-        try {
-            auto command = parser.parse(userLine);
-            if (command) {
-                std::cout << command->execute(facade) << "\n";
-            }
-        }
-        catch (const std::exception& ex) {
-            std::cout << "[ERROR] " << ex.what() << "\n";
-        }
+        runCommand(parser, facade, input);
     }
 
     return 0;

@@ -1,171 +1,221 @@
 #pragma once
+
 #include <string>
 #include <utility>
 #include <vector>
-#include "ShopFacade.h"
 
-class ICommand {
+class ShopFacade;
+
+class Command {
 public:
-    virtual ~ICommand() = default;
-    virtual std::string execute(ShopFacade& facade) = 0;
+    virtual ~Command() = default;
+    virtual void execute(ShopFacade& facade) = 0;
 };
 
-class SetLoggerCommand : public ICommand {
-private:
-    std::string loggerType_;
-    std::string filename_;
+// --- Команды логирования (ЛР №4) ---
 
+class SetLoggerCommand : public Command {
 public:
-    SetLoggerCommand(std::string loggerType, std::string filename = "shop_logs.txt");
-    std::string execute(ShopFacade& facade) override;
-};
+    explicit SetLoggerCommand(std::string type, std::string filename = "shop_logs.txt");
+    void execute(ShopFacade& facade) override;
 
-class SetFormatCommand : public ICommand {
-private:
-    std::string formatType_;
-
-public:
-    explicit SetFormatCommand(std::string formatType);
-    std::string execute(ShopFacade& facade) override;
-};
-
-class AddProductCommand : public ICommand {
 private:
     std::string type_;
-    int id_;
+    std::string filename_;
+};
+
+class SetFormatCommand : public Command {
+public:
+    explicit SetFormatCommand(std::string format);
+    void execute(ShopFacade& facade) override;
+
+private:
+    std::string format_;
+};
+
+// --- Команды сериализации (ЛР №5) ---
+
+class SaveShopCommand : public Command {
+public:
+    explicit SaveShopCommand(std::string filename);
+    void execute(ShopFacade& facade) override;
+
+private:
+    std::string filename_;
+};
+
+class LoadShopCommand : public Command {
+public:
+    explicit LoadShopCommand(std::string filename);
+    void execute(ShopFacade& facade) override;
+
+private:
+    std::string filename_;
+};
+
+// --- Команды управления товарами и складом ---
+
+class AddProductCommand : public Command {
+public:
+    AddProductCommand(std::string category,
+        std::string name,
+        double price,
+        int quantity,
+        double weight = 0.2,
+        std::string warehouse = "Main",
+        std::string manufacturer = "Generic",
+        std::string baseCharacteristics = "Standard");
+    void execute(ShopFacade& facade) override;
+
+private:
+    std::string category_;
     std::string name_;
-    double priceRubles_;
+    double price_;
     int quantity_;
-    double weightKg_;
-    std::string warehouseName_;
-
-public:
-    AddProductCommand(std::string type, int id, std::string name,
-        double priceRubles, int quantity, double weightKg,
-        std::string warehouseName);
-    std::string execute(ShopFacade& facade) override;
+    double weight_;
+    std::string warehouse_;
+    std::string manufacturer_;
+    std::string baseCharacteristics_;
 };
 
-class UpdatePriceCommand : public ICommand {
+class SetPriceCommand : public Command {
+public:
+    SetPriceCommand(int productId, double newPrice, std::string warehouse = "Main");
+    void execute(ShopFacade& facade) override;
+
 private:
     int productId_;
-    double newPriceRubles_;
-    std::string warehouseName_;
-
-public:
-    UpdatePriceCommand(int productId, double newPriceRubles, std::string warehouseName);
-    std::string execute(ShopFacade& facade) override;
+    double newPrice_;
+    std::string warehouse_;
 };
 
-class UpdateStockCommand : public ICommand {
+class UpdateStockCommand : public Command {
+public:
+    UpdateStockCommand(int productId, int delta, std::string warehouse = "Main");
+    void execute(ShopFacade& facade) override;
+
 private:
     int productId_;
-    int signedDelta_;
-    std::string warehouseName_;
-
-public:
-    UpdateStockCommand(int productId, int signedDelta, std::string warehouseName);
-    std::string execute(ShopFacade& facade) override;
+    int delta_;
+    std::string warehouse_;
 };
 
-class TransferProductCommand : public ICommand {
+class RemoveProductCommand : public Command {
+public:
+    RemoveProductCommand(int productId, std::string warehouse = "Main");
+    void execute(ShopFacade& facade) override;
+
+private:
+    int productId_;
+    std::string warehouse_;
+};
+
+class TransferProductCommand : public Command {
+public:
+    TransferProductCommand(int productId,
+        int quantity,
+        std::string fromWarehouse,
+        std::string toWarehouse);
+    void execute(ShopFacade& facade) override;
+
 private:
     int productId_;
     int quantity_;
     std::string fromWarehouse_;
     std::string toWarehouse_;
-
-public:
-    TransferProductCommand(int productId, int quantity,
-        std::string fromWarehouse, std::string toWarehouse);
-    std::string execute(ShopFacade& facade) override;
 };
 
-class RemoveProductCommand : public ICommand {
-private:
-    int productId_;
-    std::string warehouseName_;
+// --- Команды заказов и акций ---
 
+class CreateOrderCommand : public Command {
 public:
-    RemoveProductCommand(int productId, std::string warehouseName);
-    std::string execute(ShopFacade& facade) override;
-};
+    CreateOrderCommand(std::string customer,
+        std::vector<std::pair<int, int>> items,
+        std::string deliveryType = "courier",
+        std::string region = "Moscow",
+        std::string discountType = "none",
+        std::string warehouse = "Main");
+    void execute(ShopFacade& facade) override;
 
-class CreateOrderCommand : public ICommand {
 private:
-    std::string clientId_;
+    std::string customer_;
     std::vector<std::pair<int, int>> items_;
     std::string deliveryType_;
     std::string region_;
-    std::string discountCode_;
-    std::string warehouseName_;
-
-public:
-    CreateOrderCommand(std::string clientId,
-        std::vector<std::pair<int, int>> items,
-        std::string deliveryType,
-        std::string region,
-        std::string discountCode,
-        std::string warehouseName);
-    std::string execute(ShopFacade& facade) override;
+    std::string discountType_;
+    std::string warehouse_;
 };
 
-class ConfirmPaymentCommand : public ICommand {
-private:
-    int orderId_;
-
+class ConfirmPaymentCommand : public Command {
 public:
     explicit ConfirmPaymentCommand(int orderId);
-    std::string execute(ShopFacade& facade) override;
-};
+    void execute(ShopFacade& facade) override;
 
-class ShipOrderCommand : public ICommand {
 private:
     int orderId_;
+};
 
+class ShipOrderCommand : public Command {
 public:
     explicit ShipOrderCommand(int orderId);
-    std::string execute(ShopFacade& facade) override;
-};
+    void execute(ShopFacade& facade) override;
 
-class DeliverOrderCommand : public ICommand {
 private:
     int orderId_;
+};
 
+class DeliverOrderCommand : public Command {
 public:
     explicit DeliverOrderCommand(int orderId);
-    std::string execute(ShopFacade& facade) override;
-};
+    void execute(ShopFacade& facade) override;
 
-class CancelOrderCommand : public ICommand {
 private:
     int orderId_;
+};
 
+class CancelOrderCommand : public Command {
 public:
     explicit CancelOrderCommand(int orderId);
-    std::string execute(ShopFacade& facade) override;
-};
+    void execute(ShopFacade& facade) override;
 
-class ShowProductsCommand : public ICommand {
 private:
-    std::string warehouseName_;
-
-public:
-    explicit ShowProductsCommand(std::string warehouseName = "");
-    std::string execute(ShopFacade& facade) override;
+    int orderId_;
 };
 
-class ShowOrdersCommand : public ICommand {
+class ActivateDiscountCommand : public Command {
 public:
-    std::string execute(ShopFacade& facade) override;
+    ActivateDiscountCommand(std::string type,
+        double value = 0.0,
+        std::string validUntil = "2026-12-31");
+    void execute(ShopFacade& facade) override;
+
+private:
+    std::string type_;
+    double value_;
+    std::string validUntil_;
 };
 
-class ShowStatisticsCommand : public ICommand {
+// --- Команды просмотра состояния ---
+
+class ShowProductsCommand : public Command {
 public:
-    std::string execute(ShopFacade& facade) override;
+    explicit ShowProductsCommand(std::string warehouse = "");
+    void execute(ShopFacade& facade) override;
+
+private:
+    std::string warehouse_;
 };
 
-class HelpCommand : public ICommand {
+class ShowOrdersCommand : public Command {
 public:
-    std::string execute(ShopFacade& facade) override;
+    void execute(ShopFacade& facade) override;
+};
+
+class ShowStatusCommand : public Command {
+public:
+    explicit ShowStatusCommand(bool detailed = false);
+    void execute(ShopFacade& facade) override;
+
+private:
+    bool detailed_;
 };

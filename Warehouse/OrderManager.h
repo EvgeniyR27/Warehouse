@@ -1,42 +1,50 @@
 #pragma once
-#include <cstdint>
-#include <memory>
-#include <string>
-#include <unordered_map>
-#include <unordered_set>
+
+#include "Logging.h"
 #include "Order.h"
 #include "OrderObserver.h"
-#include "Logging.h"
+#include "ShopMemento.h"
+
+#include <memory>
+#include <string>
+#include <vector>
 
 class OrderManager : public IOrderObserver {
 public:
-    static constexpr int MAX_ACTIVE_ORDERS_PER_CLIENT = 5;
+    explicit OrderManager(std::shared_ptr<ILogger> logger = nullptr, int maxActiveOrders = 5);
 
-private:
-    int nextOrderId_ = 1;
-    std::unordered_map<int, std::shared_ptr<Order>> orders_;
-    std::unordered_set<std::string> uniqueClients_;
-    std::int64_t grossRevenueKopecks_ = 0;
-    std::int64_t refundsKopecks_ = 0;
-    std::shared_ptr<ILogger> logger_;
+    void setLogger(std::shared_ptr<ILogger> logger);
+    void setMaxActiveOrders(int maxActiveOrders);
+    int getMaxActiveOrders() const noexcept;
 
-    static bool isOrderActive(OrderStatus status);
-
-public:
-    OrderManager() = default;
-
-    void setLogger(std::shared_ptr<ILogger> logger) { logger_ = std::move(logger); }
-
-    std::shared_ptr<Order> createOrder(const std::string& clientId, const std::string& region);
+    std::shared_ptr<Order> createOrder(const std::string& clientId, const std::string& region = "Moscow");
     std::shared_ptr<Order> findOrderById(int orderId) const;
+    const std::vector<std::shared_ptr<Order>>& getAllOrders() const noexcept;
 
+    int countActiveOrdersForCustomer(const std::string& customer) const;
+    int countTotalActiveOrders() const;
+    double calculatePaidRevenue() const;
+
+    // IOrderObserver (ËÐ ¹2-4)
     void onOrderStatusChanged(const OrderStatusChangedEvent& event) override;
 
-    int getTotalOrdersCount() const;
-    int getUniqueClientsCount() const;
-    int getActiveOrdersCountForClient(const std::string& clientId) const;
+    // Memento (ËÐ ¹5)
+    std::vector<OrderData> exportOrders(
+        const std::unordered_map<int, std::string>& orderDeliveryTypes,
+        const std::unordered_map<int, std::string>& orderDiscountCodes,
+        const std::unordered_map<int, std::string>& orderWarehouses) const;
 
-    Price getGrossRevenue() const;
-    Price getTotalRefunds() const;
-    Price getTotalRevenue() const;
+    void clearOrders();
+    void registerRestoredOrder(std::shared_ptr<Order> order);
+    void rebindObservers();
+
+    static OrderStatus stringToStatus(const std::string& str);
+
+private:
+    std::shared_ptr<ILogger> logger_;
+    std::vector<std::shared_ptr<Order>> orders_;
+    int maxActiveOrders_ = 5;
+    int nextOrderId_ = 1;
+
+    void writeLog(LogLevel level, const std::string& source, const std::string& message) const;
 };

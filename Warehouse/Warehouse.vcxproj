@@ -127,6 +127,7 @@
     <ClCompile Include="CommandChain.cpp" />
     <ClCompile Include="Delivery.cpp" />
     <ClCompile Include="Discount.cpp" />
+    <ClCompile Include="FileValidator.cpp" />
     <ClCompile Include="Logging.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Order.cpp" />
@@ -137,7 +138,10 @@
     <ClCompile Include="ProductFactory.cpp" />
     <ClCompile Include="Quantity.cpp" />
     <ClCompile Include="ShopFacade.cpp" />
+    <ClCompile Include="ShopLoader.cpp" />
     <ClCompile Include="ShopMediator.cpp" />
+    <ClCompile Include="ShopMemento.cpp" />
+    <ClCompile Include="ShopSaver.cpp" />
     <ClCompile Include="Warehouse.cpp" />
     <ClCompile Include="WarehouseStorage.cpp" />
     <ClCompile Include="Weight.cpp" />
@@ -147,6 +151,7 @@
     <ClInclude Include="CommandChain.h" />
     <ClInclude Include="Delivery.h" />
     <ClInclude Include="Discount.h" />
+    <ClInclude Include="FileValidator.h" />
     <ClInclude Include="Lab1Adapter.h" />
     <ClInclude Include="Logging.h" />
     <ClInclude Include="Order.h" />
@@ -158,7 +163,10 @@
     <ClInclude Include="ProductFactory.h" />
     <ClInclude Include="Quantity.h" />
     <ClInclude Include="ShopFacade.h" />
+    <ClInclude Include="ShopLoader.h" />
     <ClInclude Include="ShopMediator.h" />
+    <ClInclude Include="ShopMemento.h" />
+    <ClInclude Include="ShopSaver.h" />
     <ClInclude Include="Warehouse.h" />
     <ClInclude Include="WarehouseStorage.h" />
     <ClInclude Include="Weight.h" />

@@ -1,71 +1,79 @@
 #pragma once
+
+#include "FileValidator.h"
+#include "Logging.h"
+#include "ShopLoader.h"
+#include "ShopMediator.h"
+#include "ShopMemento.h"
+#include "ShopSaver.h"
+
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
-#include "ShopMediator.h"
-#include "Logging.h"
 
 class ShopFacade {
-private:
-    std::shared_ptr<LoggingProxy> logger_;
-    ShopMediator mediator_;
-    int nextOrderIdToInspect_ = 1;
-
-    void logUserAction(const std::string& action) const;
-    void logError(const std::string& errorMsg) const;
-
 public:
     ShopFacade();
 
-    ShopMediator& getMediator() { return mediator_; }
-    std::shared_ptr<LoggingProxy> getLogger() const { return logger_; }
+    // Управление логированием (ЛР №4)
+    void setLogger(const std::string& type, const std::string& filename = "shop_logs.txt");
+    void setFormat(const std::string& format);
+    std::shared_ptr<LoggingProxy> getLogger() const noexcept;
+    ShopMediator& getMediator() noexcept;
+    const ShopMediator& getMediator() const noexcept;
 
-    // Управление подсистемой логирования через LoggingProxy
-    std::string setLogger(const std::string& loggerType, const std::string& filename = "shop_logs.txt");
-    std::string setFormat(const std::string& formatType);
-
-    // Операции управления товарами и складами
-    std::string addProduct(const std::string& type,
-        int id,
+    // Управление товарами и складом
+    int addProduct(const std::string& category,
         const std::string& name,
-        double priceRubles,
+        double price,
         int quantity,
-        double weightKg,
-        const std::string& warehouseName = "Main");
+        double weight = 0.2,
+        const std::string& warehouse = "Main",
+        const std::string& manufacturer = "Generic",
+        const std::string& baseCharacteristics = "Standard");
 
-    std::string updateProductPrice(int productId,
-        double newPriceRubles,
-        const std::string& warehouseName = "Main");
+    void updateProductPrice(int productId, double newPrice, const std::string& warehouse = "Main");
+    void updateProductStock(int productId, int delta, const std::string& warehouse = "Main");
+    void removeProduct(int productId, const std::string& warehouse = "Main");
+    void transferProduct(int productId, int quantity, const std::string& fromWarehouse, const std::string& toWarehouse);
 
-    std::string updateProductStock(int productId,
-        int signedDelta,
-        const std::string& warehouseName = "Main");
-
-    std::string transferProduct(int productId,
-        int quantity,
-        const std::string& fromWarehouse,
-        const std::string& toWarehouse);
-
-    std::string removeProduct(int productId,
-        const std::string& warehouseName = "Main");
-
-    // Операции управления заказами
-    std::string createOrder(const std::string& clientId,
+    // Управление заказами и акциями
+    int createOrder(const std::string& customer,
         const std::vector<std::pair<int, int>>& items,
-        const std::string& deliveryType,
-        const std::string& region = "Moscow",
-        const std::string& discountCode = "none",
-        const std::string& warehouseName = "Main");
+        const std::string& deliveryType = "",
+        const std::string& region = "",
+        const std::string& discountType = "none",
+        const std::string& warehouse = "Main");
 
-    std::string confirmPayment(int orderId);
-    std::string shipOrder(int orderId);
-    std::string deliverOrder(int orderId);
-    std::string cancelOrder(int orderId);
+    void confirmPayment(int orderId);
+    void shipOrder(int orderId);
+    void deliverOrder(int orderId);
+    void cancelOrder(int orderId);
+    void activateDiscount(const std::string& type, double value = 0.0, const std::string& validUntil = "2026-12-31");
 
-    // Информационные запросы
-    std::string showProducts(const std::string& warehouseName = "") const;
-    std::string showOrders() const;
-    std::string showStatistics() const;
-    std::string getHelp() const;
+    // Просмотр состояния
+    void showProducts(const std::string& warehouse = "") const;
+    void showOrders() const;
+    void showStatus() const;
+    void showStatistics() const;
+
+    // Паттерн Memento и сериализация (ЛР №5)
+    ShopMemento createMemento() const;
+    void restore(const ShopMemento& memento);
+    void notifyObservers();
+
+    void saveShop(const std::string& filename);
+    void loadShop(const std::string& filename);
+
+private:
+    std::shared_ptr<LoggingProxy> logger_;
+    ShopMediator mediator_;
+    std::vector<DiscountData> activeDiscounts_;
+    ShopSettingsData settings_;
+
+    void logUserCommand(const std::string& text) const;
+    void logError(const std::string& text) const;
 };
+
+using ShopSystem = ShopFacade;

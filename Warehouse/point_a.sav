@@ -1,0 +1,57 @@
+SHOP_SAVE_V1
+1
+661978DA
+{
+  "productsData": [
+    {
+      "id": 1,
+      "name": "iPhone 15",
+      "category": "Smartphone",
+      "price": 100000.00,
+      "weight": 0.00,
+      "manufacturer": "Generic",
+      "baseCharacteristics": "Standard"
+    }
+  ],
+  "warehouseStock": [
+    {
+      "warehouseId": "Main",
+      "productId": 1,
+      "quantity": 5,
+      "reservedQuantity": 1
+    }
+  ],
+  "ordersData": [
+    {
+      "id": 1,
+      "customer": "Иван",
+      "status": "Pending",
+      "deliveryType": "courier",
+      "region": "Moscow",
+      "warehouseName": "Main",
+      "deliveryCost": 500.00,
+      "totalAmount": 100500.00,
+      "createdAt": "2026-12-14 23:08:11",
+      "appliedDiscounts": [],
+      "items": [
+        {"productId": 1, "productName": "iPhone 15", "quantity": 1, "priceAtOrder": 100000.00, "unitWeight": 0.00}
+      ]
+    }
+  ],
+  "activeDiscounts": [
+    {
+      "type": "percent",
+      "percent": 10.00,
+      "cashbackRate": 0.00,
+      "isActive": true,
+      "validUntil": "2026-12-31"
+    }
+  ],
+  "shopSettings": {
+    "maxActiveOrders": 5,
+    "warehouseLoadLimit": 1000,
+    "defaultDeliveryType": "courier",
+    "region": "Moscow",
+    "vatRate": 0.00
+  }
+}

@@ -1,61 +1,58 @@
 #pragma once
+
+#include "Command.h"
 #include <memory>
 #include <string>
 #include <vector>
-#include "Command.h"
 
-class ICommandHandler {
+class CommandHandler {
 public:
-    virtual ~ICommandHandler() = default;
-    virtual void setNext(std::shared_ptr<ICommandHandler> next) = 0;
-    virtual std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) = 0;
-};
+    virtual ~CommandHandler() = default;
 
-class BaseCommandHandler : public ICommandHandler {
-private:
-    std::shared_ptr<ICommandHandler> next_;
+    void setNext(std::unique_ptr<CommandHandler> next);
+    virtual std::unique_ptr<Command> handle(const std::vector<std::string>& tokens, size_t argIdx) = 0;
 
 protected:
-    std::unique_ptr<ICommand> passToNext(const std::vector<std::string>& tokens);
-
-public:
-    void setNext(std::shared_ptr<ICommandHandler> next) override;
+    std::unique_ptr<CommandHandler> next_;
 };
 
-// 1. Обработчик команд настройки логирования (set_logger / set_format)
-class LoggingCommandHandler : public BaseCommandHandler {
+class LoggingCommandHandler : public CommandHandler {
 public:
-    std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) override;
+    std::unique_ptr<Command> handle(const std::vector<std::string>& tokens, size_t argIdx) override;
 };
 
-// 2. Обработчик товарных и складских команд
-class ProductCommandHandler : public BaseCommandHandler {
-private:
-    int autoProductIdCounter_ = 200;
-
+class SaveShopHandler : public CommandHandler {
 public:
-    std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) override;
+    std::unique_ptr<Command> handle(const std::vector<std::string>& tokens, size_t argIdx) override;
 };
 
-// 3. Обработчик команд жизненного цикла заказа
-class OrderCommandHandler : public BaseCommandHandler {
+class LoadShopHandler : public CommandHandler {
 public:
-    std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) override;
+    std::unique_ptr<Command> handle(const std::vector<std::string>& tokens, size_t argIdx) override;
 };
 
-// 4. Обработчик информационных команд (show / status / help)
-class QueryCommandHandler : public BaseCommandHandler {
+class ProductCommandHandler : public CommandHandler {
 public:
-    std::unique_ptr<ICommand> handle(const std::vector<std::string>& tokens) override;
+    std::unique_ptr<Command> handle(const std::vector<std::string>& tokens, size_t argIdx) override;
+};
+
+class OrderCommandHandler : public CommandHandler {
+public:
+    std::unique_ptr<Command> handle(const std::vector<std::string>& tokens, size_t argIdx) override;
+};
+
+class QueryCommandHandler : public CommandHandler {
+public:
+    std::unique_ptr<Command> handle(const std::vector<std::string>& tokens, size_t argIdx) override;
 };
 
 class CommandParserChain {
-private:
-    std::shared_ptr<ICommandHandler> head_;
-
 public:
     CommandParserChain();
 
-    static std::vector<std::string> tokenize(const std::string& input);
-    std::unique_ptr<ICommand> parse(const std::string& input) const;
+    std::unique_ptr<Command> parse(const std::string& commandLine) const;
+    static std::vector<std::string> tokenize(const std::string& line);
+
+private:
+    std::unique_ptr<CommandHandler> head_;
 };

@@ -1,0 +1,2 @@
+[2026-12-12 20:11:40] [INFO] [USER] show statistics
+[2026-12-12 20:12:03] [INFO] [USER] show statistics

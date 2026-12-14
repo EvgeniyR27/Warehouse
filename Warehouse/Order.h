@@ -2,6 +2,7 @@
 #include <memory>
 #include <ostream>
 #include <string>
+#include <utility>
 #include <vector>
 #include "Delivery.h"
 #include "Discount.h"
@@ -33,7 +34,7 @@ private:
 public:
     Order(int id, std::string clientId, std::string region);
 
-    // Геттеры (безопасный просмотр без выдачи изменяемых внутренних ссылок)
+    // Геттеры
     int getId() const;
     const std::string& getClientId() const;
     const std::string& getRegion() const;
@@ -49,7 +50,7 @@ public:
     Price getCashbackEarned() const;
     Price getFinalPrice() const;
 
-    // Три операции взаимодействия с заказом (доступны только в статусе Pending)
+    // Операции взаимодействия с заказом
     void addItem(const Product& product, Quantity quantity);
     void removeItem(const std::string& productId);
     void applyDiscount(std::shared_ptr<IDiscountStrategy> discount);
@@ -62,9 +63,24 @@ public:
     void cancel();
     void setStatus(OrderStatus newStatus);
 
-    // Паттерн Наблюдатель (подписка и отписка без дубликатов)
+    // Паттерн Наблюдатель
     void subscribe(IOrderObserver* observer);
     void unsubscribe(IOrderObserver* observer);
+
+    // Восстановление состояния заказа из снимка (ЛР №5)
+    void restoreItem(OrderItem item) {
+        items_.push_back(std::move(item));
+        recalculate();
+    }
+
+    void restoreStatusSilent(OrderStatus status, Price paidTotal) {
+        status_ = status;
+        if (status == OrderStatus::Paid ||
+            status == OrderStatus::Shipped ||
+            status == OrderStatus::Delivered) {
+            fixedPaidTotal_ = paidTotal;
+        }
+    }
 
     // Строковое представление заказа
     std::string toString() const;
